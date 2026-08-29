@@ -219,11 +219,3 @@ Three.js is loaded from a CDN with multiple fallback sources to improve reliabil
 No installation or external game client is required.
 
 ---
-
-## Running the Game
-
-Download or clone the repository and open the HTML game in a modern browser.
-
-```bash
-git clone <repository-url>
-cd dune-runner
