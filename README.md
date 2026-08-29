@@ -6,7 +6,7 @@ The game features multiple road modes, adjustable traffic density, customizable 
 
 ---
 
-## 🎮 How to Play
+## How to Play
 
 1. Click **Play** to start a run.
 2. Accelerate and steer using the keyboard.
@@ -20,7 +20,7 @@ Your **Score**, **Distance**, and **Best Score** are displayed throughout the ga
 
 ---
 
-## 🛣️ Game Modes
+## Game Modes
 
 Choose your road layout before starting a run.
 
@@ -41,7 +41,7 @@ Your selected game mode is saved locally for your next session.
 
 ---
 
-## ⚙️ Speed Limit
+## Speed Limit
 
 The speed setting can be customized from the start screen.
 
@@ -53,7 +53,7 @@ The speedometer displays the game's scaled speed while the underlying game syste
 
 ---
 
-## 🚗 Traffic Density
+## Traffic Density
 
 Use the **Traffic Density** slider to control how much traffic appears on the highway.
 
@@ -72,7 +72,7 @@ Your selected traffic density is saved between sessions.
 
 ---
 
-## 🏆 Scoring
+## Scoring
 
 Your score increases as you survive and travel down the highway.
 
@@ -89,7 +89,7 @@ The longer you survive and the more dangerous maneuvers you make, the higher you
 
 ---
 
-## 🌅 Day & Night Cycle
+## Day & Night Cycle
 
 Dune Runner features a dynamic day/night cycle.
 
@@ -107,7 +107,7 @@ The environment transitions every **10,000 points**, creating alternating day an
 
 ---
 
-## 🚧 Traffic & Hazards
+## Traffic & Hazards
 
 The highway is populated with randomly generated low-poly vehicles.
 
@@ -123,7 +123,7 @@ React quickly and avoid collisions to keep your run alive.
 
 ---
 
-## 🎮 Controls
+## Controls
 
 Dune Runner uses keyboard controls for driving.
 
@@ -140,7 +140,7 @@ Dune Runner uses keyboard controls for driving.
 
 ---
 
-## ⏸️ Pause Menu
+## Pause Menu
 
 The game can be paused during a run.
 
@@ -154,7 +154,7 @@ Pausing also suspends game audio.
 
 ---
 
-## 💥 Game Over
+## Game Over
 
 Your run ends when you crash.
 
@@ -172,7 +172,7 @@ You can then:
 
 ---
 
-## 🥇 Best Score
+## Best Score
 
 Your highest score is stored using the browser's `localStorage`.
 
@@ -182,7 +182,7 @@ Try to beat your record every run.
 
 ---
 
-## 🎯 Goal
+## Goal
 
 There are no traditional levels or stages.
 
@@ -197,7 +197,7 @@ The goal is simple:
 
 ---
 
-## 🛠️ Built With
+## Built With
 
 - **HTML**
 - **CSS**
@@ -210,7 +210,7 @@ Dune Runner uses a low-poly 3D environment rendered through an HTML canvas.
 
 ---
 
-## 🌐 Platform
+## Platform
 
 Dune Runner is a lightweight browser game designed to run directly in a modern web browser.
 
@@ -220,7 +220,7 @@ No installation or external game client is required.
 
 ---
 
-## 📦 Running the Game
+## Running the Game
 
 Download or clone the repository and open the HTML game in a modern browser.
 
