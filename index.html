@@ -1,0 +1,2654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dune Runner — Desert Highway</title>
+<style>
+  :root{
+    --hud-yellow:#ffd23f;
+    --hud-orange:#ff8a3d;
+    --hud-dark:rgba(20,16,10,0.55);
+    --arcade-font: 'Arial Black', Arial, sans-serif;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{
+    margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    background:#0b1420; font-family:var(--arcade-font);
+    user-select:none;
+  }
+  #canvas-wrap{ position:fixed; inset:0; }
+  canvas#game-canvas{ display:block; width:100%; height:100%; }
+
+  /* ---------- HUD ---------- */
+  #hud{
+    position:fixed; inset:0; pointer-events:none; z-index:5;
+    display:none;
+  }
+  .hud-block{
+    position:absolute; color:#fff;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.85), 0 0 2px rgba(0,0,0,0.9);
+    letter-spacing:1px;
+  }
+  .hud-label{
+    font-size:14px; opacity:0.85; text-transform:uppercase; letter-spacing:3px;
+    color:var(--hud-yellow);
+  }
+  .hud-value{
+    font-size:34px; font-weight:900; line-height:1.05; margin-top:2px;
+  }
+  #hud-topleft{ top:18px; left:20px; }
+  #hud-distance{ top:88px; left:20px; }
+  #hud-topright{ top:18px; right:76px; text-align:right; }
+  #combo-indicator{
+    position:absolute; top:150px; left:20px; color:#4dff9e; font-size:18px;
+    font-weight:900; text-shadow:0 2px 6px rgba(0,0,0,0.85); opacity:0;
+    transition:opacity 0.15s ease;
+  }
+  #pause-btn{
+    position:absolute; top:16px; right:16px; width:48px; height:48px; border-radius:10px;
+    background:rgba(20,16,10,0.45); border:2px solid rgba(255,255,255,0.35);
+    pointer-events:auto; cursor:pointer; display:flex; align-items:center; justify-content:center;
+    backdrop-filter: blur(2px);
+  }
+  #pause-btn:active{ background:rgba(20,16,10,0.7); }
+  #pause-btn .bar{ width:5px; height:20px; background:#fff; margin:0 3px; border-radius:2px; }
+  #pause-btn::after{ content:''; }
+
+  #mute-btn{
+    position:fixed; top:72px; right:16px; width:48px; height:48px; border-radius:10px;
+    background:rgba(20,16,10,0.45); border:2px solid rgba(255,255,255,0.35);
+    pointer-events:auto; cursor:pointer; display:flex; align-items:center; justify-content:center;
+    backdrop-filter: blur(2px); font-size:20px; line-height:1; z-index:25;
+  }
+  #mute-btn:active{ background:rgba(20,16,10,0.7); }
+
+  #speed-warning{
+    position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+    color:#ff4d4d; font-size:16px; font-weight:900; opacity:0; text-transform:uppercase;
+    letter-spacing:3px; text-shadow:0 2px 8px rgba(0,0,0,0.9);
+  }
+  #hazard-warning{
+    position:absolute; bottom:50px; left:50%; transform:translateX(-50%);
+    color:#ff9a3d; font-size:17px; font-weight:900; opacity:0; text-transform:uppercase;
+    letter-spacing:3px; text-shadow:0 2px 8px rgba(0,0,0,0.9);
+    animation: hazardPulse 0.6s ease-in-out infinite;
+  }
+  @keyframes hazardPulse{
+    0%, 100% { transform:translateX(-50%) scale(1); }
+    50% { transform:translateX(-50%) scale(1.06); }
+  }
+  #puddle-warning{
+    position:absolute; bottom:82px; left:50%; transform:translateX(-50%);
+    color:#5fd3ff; font-size:15px; font-weight:900; opacity:0; text-transform:uppercase;
+    letter-spacing:2px; text-shadow:0 2px 8px rgba(0,0,0,0.9);
+  }
+
+  /* ---------- Crash animation overlays ---------- */
+  #crash-flash{
+    position:fixed; inset:0; z-index:16; pointer-events:none;
+    background:#fff; opacity:0;
+  }
+  #crash-vignette{
+    position:fixed; inset:0; z-index:15; pointer-events:none; opacity:0;
+    background: radial-gradient(ellipse at center, rgba(40,0,0,0) 28%, rgba(120,4,4,0.55) 72%, rgba(60,0,0,0.9) 100%);
+  }
+  #crash-blackout{
+    position:fixed; inset:0; z-index:17; pointer-events:none; opacity:0;
+    background:#000;
+  }
+  #crash-label{
+    position:fixed; inset:0; z-index:18; pointer-events:none; opacity:0;
+    display:flex; align-items:center; justify-content:center;
+    color:#ff3b3b; font-family:var(--arcade-font); font-weight:900;
+    font-size:38px; letter-spacing:4px; text-transform:uppercase;
+    text-shadow:0 0 24px rgba(255,0,0,0.8), 0 4px 10px rgba(0,0,0,0.8);
+  }
+
+  /* ---------- Overlays / Menus ---------- */
+  .overlay{
+    position:fixed; inset:0; z-index:20;
+    display:flex; align-items:center; justify-content:center; flex-direction:column;
+    background:
+      linear-gradient(180deg, rgba(10,14,24,0.55), rgba(6,8,14,0.86)),
+      radial-gradient(ellipse at 50% 30%, rgba(255,153,63,0.18), transparent 60%);
+    color:#fff; text-align:center; padding:24px;
+  }
+  .overlay.hidden{ display:none; }
+  .panel{
+    max-width:520px; width:100%;
+    background:rgba(18,14,10,0.55);
+    border:2px solid rgba(255,210,63,0.35);
+    border-radius:18px;
+    padding:34px 30px;
+    box-shadow:0 20px 60px rgba(0,0,0,0.5), inset 0 0 40px rgba(255,138,61,0.06);
+    backdrop-filter: blur(6px);
+  }
+  .panel-wide{ max-width:1040px; padding:32px 38px; }
+  .start-grid{
+    display:grid;
+    grid-template-columns: 0.85fr 0.85fr 1.1fr;
+    gap:30px;
+    align-items:start;
+    text-align:left;
+  }
+  .start-col{ min-width:0; }
+  .start-hero{
+    display:flex; flex-direction:column; align-items:center; text-align:center;
+    padding-right:26px; border-right:1px solid rgba(255,255,255,0.12);
+  }
+  .start-hero .title{ font-size:34px; }
+  .start-hero .btn{ width:100%; }
+  .start-hero .best-row{ margin-top:22px; }
+  .start-settings{ display:flex; flex-direction:column; gap:14px; }
+  .start-settings .speed-limit-box{ margin-top:0; }
+  .start-col .controls-box{ margin-top:0; }
+  @media (max-width:860px){
+    .panel-wide{ max-width:520px; padding:34px 30px; }
+    .start-grid{ grid-template-columns:1fr; gap:22px; }
+    .start-hero{ border-right:none; padding-right:0; }
+  }
+  .title{
+    font-size:44px; font-weight:900; letter-spacing:2px; margin:0 0 6px 0;
+    background:linear-gradient(180deg,#ffe58a,#ff8a3d 70%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow:0 6px 18px rgba(255,120,40,0.35);
+  }
+  .subtitle{ font-size:13px; letter-spacing:4px; text-transform:uppercase; color:#ffd23f; opacity:0.85; margin-bottom:26px; }
+  .btn{
+    font-family:var(--arcade-font);
+    display:block; width:100%; padding:16px 20px; margin:10px 0 0 0;
+    font-size:18px; font-weight:900; letter-spacing:2px; text-transform:uppercase;
+    color:#1a1206; background:linear-gradient(180deg,#ffe58a,#ff9a3d);
+    border:none; border-radius:12px; cursor:pointer;
+    box-shadow:0 8px 0 #a85a1c, 0 12px 20px rgba(0,0,0,0.35);
+    transition:transform 0.06s ease;
+  }
+  .btn:active{ transform:translateY(6px); box-shadow:0 2px 0 #a85a1c, 0 4px 10px rgba(0,0,0,0.35); }
+  .btn.secondary{
+    background:linear-gradient(180deg,#3d4a5c,#232c38); color:#fff;
+    box-shadow:0 8px 0 #10151c, 0 12px 20px rgba(0,0,0,0.35);
+  }
+  .btn.secondary:active{ box-shadow:0 2px 0 #10151c, 0 4px 10px rgba(0,0,0,0.35); }
+
+  .controls-box{
+    margin-top:22px; padding:16px; border-radius:12px;
+    background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.12);
+    font-size:13px; letter-spacing:0.5px; text-align:left; color:#e8e4da;
+  }
+  .controls-box h4{ margin:0 0 10px 0; color:var(--hud-yellow); font-size:12px; letter-spacing:3px; text-transform:uppercase; }
+  .key-row{ display:flex; align-items:center; gap:10px; margin:7px 0; }
+  .key{
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:30px; height:26px; padding:0 7px; border-radius:6px;
+    background:#1c2430; border:1px solid rgba(255,255,255,0.25);
+    font-size:12px; font-weight:900; color:#fff;
+  }
+  .best-row{ margin-top:18px; font-size:14px; color:#ffd23f; letter-spacing:2px; text-transform:uppercase; }
+  .best-row b{ font-size:20px; color:#fff; display:block; margin-top:2px; }
+
+  .speed-limit-box{
+    margin-top:16px; padding:16px; border-radius:12px;
+    background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.12);
+    text-align:left;
+  }
+  .speed-limit-box h4{ margin:0 0 10px 0; color:var(--hud-yellow); font-size:12px; letter-spacing:3px; text-transform:uppercase; }
+  .speed-limit-row{ display:flex; align-items:center; gap:10px; }
+  .speed-limit-row input[type="number"]{
+    font-family:var(--arcade-font);
+    flex:1; min-width:0; font-size:20px; font-weight:900; color:#fff;
+    background:#1c2430; border:1px solid rgba(255,255,255,0.25); border-radius:8px;
+    padding:8px 10px; letter-spacing:1px;
+  }
+  .speed-limit-row input[type="number"]:focus{ outline:2px solid var(--hud-yellow); }
+  .speed-limit-unit{ font-size:13px; letter-spacing:1px; color:#e8e4da; text-transform:uppercase; white-space:nowrap; }
+  .speed-limit-hint{ margin-top:8px; font-size:11px; line-height:1.4; color:#c9c3b4; letter-spacing:0.3px; text-transform:none; }
+  .speed-limit-error{ margin-top:6px; font-size:12px; color:#ff6b5b; letter-spacing:0.5px; min-height:14px; }
+
+  .density-row{ display:flex; align-items:center; gap:12px; }
+  .density-row input[type="range"]{
+    flex:1; min-width:0; -webkit-appearance:none; appearance:none;
+    height:6px; border-radius:3px; background:#1c2430; outline:none;
+  }
+  .density-row input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:20px; height:20px; border-radius:50%;
+    background:linear-gradient(180deg,#ffe58a,#ff9a3d);
+    border:2px solid #a85a1c; cursor:pointer;
+  }
+  .density-row input[type="range"]::-moz-range-thumb{
+    width:18px; height:18px; border-radius:50%;
+    background:linear-gradient(180deg,#ffe58a,#ff9a3d);
+    border:2px solid #a85a1c; cursor:pointer;
+  }
+  .density-value{
+    font-size:13px; font-weight:900; letter-spacing:1px; color:#fff;
+    white-space:nowrap; min-width:96px; text-align:right;
+  }
+
+  .mode-toggle{ display:flex; gap:8px; }
+  .mode-btn{
+    font-family:var(--arcade-font);
+    flex:1; padding:10px 8px; border-radius:10px; cursor:pointer;
+    background:#1c2430; border:1px solid rgba(255,255,255,0.2); color:#cfcac0;
+    font-size:13px; font-weight:900; letter-spacing:1px; text-transform:uppercase;
+    display:flex; flex-direction:column; align-items:center; gap:3px;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }
+  .mode-btn .mode-sub{
+    font-size:10px; font-weight:700; letter-spacing:0.5px; text-transform:none; opacity:0.85;
+  }
+  .mode-btn.active{
+    background:linear-gradient(180deg,#ffe58a,#ff9a3d);
+    color:#1a1206; border-color:#a85a1c;
+  }
+  .mode-btn.active .mode-sub{ opacity:0.9; }
+  .mode-btn:active{ transform:translateY(1px); }
+
+  .stats-grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:18px 0 6px 0; }
+  .stat{ background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:12px 10px; }
+  .stat .l{ font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#ffd23f; opacity:0.85; }
+  .stat .v{ font-size:26px; font-weight:900; margin-top:4px; }
+  .newbest{ font-size:12px; color:#4dff9e; letter-spacing:2px; text-transform:uppercase; margin-top:8px; display:none; }
+
+  #loading-screen{
+    position:fixed; inset:0; z-index:50; background:#0b1420; color:#ffd23f;
+    display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px;
+    font-family:var(--arcade-font); letter-spacing:3px; text-transform:uppercase; font-size:14px;
+  }
+  .spinner{
+    width:34px; height:34px; border-radius:50%;
+    border:4px solid rgba(255,210,63,0.2); border-top-color:#ffd23f;
+    animation:spin 0.9s linear infinite;
+  }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  @media (max-width:520px){
+    .title{ font-size:32px; }
+    .hud-value{ font-size:26px; }
+    .hud-label{ font-size:11px; }
+    #hud-topleft{ top:12px; left:12px; }
+    #hud-distance{ top:66px; left:12px; }
+    #hud-topright{ top:12px; right:64px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loading-screen">
+  <div class="spinner"></div>
+  <div>Loading desert highway…</div>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="game-canvas"></canvas>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-block" id="hud-topleft">
+    <div class="hud-label">Score</div>
+    <div class="hud-value" id="score-val">0</div>
+  </div>
+  <div class="hud-block" id="hud-distance">
+    <div class="hud-label">Distance</div>
+    <div class="hud-value" id="dist-val">0.00km</div>
+  </div>
+  <div class="hud-block" id="hud-topright">
+    <div class="hud-label">Speed</div>
+    <div class="hud-value" id="speed-val">0km/h</div>
+  </div>
+  <div id="combo-indicator">Near Miss Combo x1</div>
+  <div id="speed-warning">Danger — Traffic Ahead</div>
+  <div id="hazard-warning">! Crash Ahead — Change Lanes !</div>
+  <div id="puddle-warning">Hydroplaning — No Steering / Braking</div>
+  <button id="pause-btn" aria-label="Pause"><span class="bar"></span><span class="bar"></span></button>
+</div>
+
+<button id="mute-btn" aria-label="Mute">🔊</button>
+
+<!-- Crash animation layers -->
+<div id="crash-vignette"></div>
+<div id="crash-flash"></div>
+<div id="crash-label">Crashed!</div>
+<div id="crash-blackout"></div>
+
+<!-- Start Screen -->
+<div class="overlay" id="start-screen">
+  <div class="panel panel-wide">
+    <div class="start-grid">
+      <div class="start-col start-hero">
+        <div class="title">DUNE RUNNER</div>
+        <div class="subtitle">Desert Highway Motorcycle</div>
+        <button class="btn" id="play-btn">Play</button>
+        <div class="best-row">Best Score<b id="start-best">0</b></div>
+      </div>
+      <div class="start-col">
+        <div class="controls-box">
+          <h4>Controls</h4>
+          <div class="key-row"><span class="key">W</span><span class="key">↑</span> Accelerate</div>
+          <div class="key-row"><span class="key">S</span><span class="key">↓</span> Brake</div>
+          <div class="key-row"><span class="key">A</span><span class="key">←</span> Steer Left</div>
+          <div class="key-row"><span class="key">D</span><span class="key">→</span> Steer Right</div>
+        </div>
+      </div>
+      <div class="start-col start-settings">
+        <div class="speed-limit-box">
+          <h4>Game Mode</h4>
+          <div class="mode-toggle" id="mode-toggle">
+            <button type="button" class="mode-btn" data-mode="oneway">One Way<span class="mode-sub">3 Lanes</span></button>
+            <button type="button" class="mode-btn" data-mode="twoway">Two Way<span class="mode-sub">4 Lanes · 2+2</span></button>
+          </div>
+          <div class="speed-limit-hint">One Way: no oncoming traffic. Two Way: opposing traffic across the double yellow line.</div>
+        </div>
+        <div class="speed-limit-box">
+          <h4>Speed Limit</h4>
+          <div class="speed-limit-row">
+            <input type="number" id="speed-limit-input" min="12" max="200" step="2" value="80" inputmode="numeric">
+            <span class="speed-limit-unit">km/h</span>
+          </div>
+          <div class="speed-limit-hint">Default 80 · Max 200 — going far above default may break the game</div>
+          <div class="speed-limit-error" id="speed-limit-error"></div>
+        </div>
+        <div class="speed-limit-box">
+          <h4>Traffic Density</h4>
+          <div class="density-row">
+            <input type="range" id="density-input" min="0.2" max="3" step="0.1" value="1">
+            <span class="density-value" id="density-value">1.0x · Normal</span>
+          </div>
+          <div class="speed-limit-hint">Default 1.0x · Range 0.2x–3.0x — higher density means much less room to dodge</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Pause Screen -->
+<div class="overlay hidden" id="pause-screen">
+  <div class="panel">
+    <div class="title" style="font-size:34px;">PAUSED</div>
+    <button class="btn" id="resume-btn">Resume</button>
+    <button class="btn secondary" id="restart-from-pause-btn">Restart</button>
+    <button class="btn secondary" id="menu-from-pause-btn">Main Menu</button>
+  </div>
+</div>
+
+<!-- Game Over Screen -->
+<div class="overlay hidden" id="gameover-screen">
+  <div class="panel">
+    <div class="title" style="font-size:34px;">GAME OVER</div>
+    <div class="newbest" id="newbest-tag">★ New Best Score ★</div>
+    <div class="stats-grid">
+      <div class="stat"><div class="l">Score</div><div class="v" id="final-score">0</div></div>
+      <div class="stat"><div class="l">Distance</div><div class="v" id="final-distance">0.00km</div></div>
+    </div>
+    <div class="best-row">Best Score<b id="final-best">0</b></div>
+    <button class="btn" id="restart-btn">Restart</button>
+    <button class="btn secondary" id="menu-btn">Main Menu</button>
+  </div>
+</div>
+
+<script>
+  // Robust multi-CDN loader for three.js — falls back if one host is blocked/unreachable.
+  function loadScriptOnce(src){
+    return new Promise((resolve, reject)=>{
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = ()=>resolve(true);
+      s.onerror = ()=>reject(new Error('failed: '+src));
+      document.head.appendChild(s);
+    });
+  }
+  async function loadThreeJS(){
+    const candidates = [
+      'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+      'https://unpkg.com/three@0.128.0/build/three.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'
+    ];
+    for(const url of candidates){
+      try{
+        await loadScriptOnce(url);
+        if(window.THREE) return true;
+      }catch(err){ /* try next candidate */ }
+    }
+    return false;
+  }
+</script>
+<script>
+'use strict';
+(async function bootGame(){
+  const threeReady = await loadThreeJS();
+  if(!threeReady || typeof THREE === 'undefined'){
+    const ls = document.getElementById('loading-screen');
+    ls.innerHTML = '<div style="max-width:360px;text-align:center;line-height:1.5;">'
+      + 'Could not load the 3D engine.<br>Please check your internet connection and reload the page.'
+      + '</div>';
+    return;
+  }
+/* =========================================================================================
+   DUNE RUNNER — low-poly first-person desert highway motorcycle game
+   Systems: GameState, Input, Player, RoadManager, TrafficManager, Environment,
+            Collision, Audio, HUD/UI
+   Controls: STRICTLY keyboard only — W/A/S/D and Arrow keys. No mouse / touch driving input.
+   ========================================================================================= */
+
+/* ----------------------------- CONSTANTS ----------------------------- */
+const LANE_WIDTH        = 4.2;
+
+// Game modes — One Way: 3 lanes, all same direction, no oncoming traffic.
+// Two Way: 4 lanes total, split 2 + 2 across the double yellow line.
+const GAME_MODES = {
+  oneway: { label:'One Way', sub:'3 Lanes · No Oncoming', playerLanes:3, oncomingLanes:0 },
+  twoway: { label:'Two Way', sub:'4 Lanes · 2 + 2',        playerLanes:2, oncomingLanes:2 },
+};
+let currentGameMode = 'twoway';
+let PLAYER_LANES      = GAME_MODES[currentGameMode].playerLanes;   // lanes travelling with the player
+let ONCOMING_LANES    = GAME_MODES[currentGameMode].oncomingLanes; // lanes of oncoming traffic (0 in One Way)
+let ROAD_RIGHT_EDGE   = PLAYER_LANES * LANE_WIDTH;                 // x = 0 .. ROAD_RIGHT_EDGE
+let ROAD_LEFT_EDGE    = -ONCOMING_LANES * LANE_WIDTH;              // x = ROAD_LEFT_EDGE .. 0 (oncoming side)
+let ROAD_TOTAL_WIDTH  = ROAD_RIGHT_EDGE - ROAD_LEFT_EDGE;
+
+function applyGameMode(modeKey){
+  const key = GAME_MODES[modeKey] ? modeKey : 'twoway';
+  currentGameMode = key;
+  const cfg = GAME_MODES[key];
+  PLAYER_LANES = cfg.playerLanes;
+  ONCOMING_LANES = cfg.oncomingLanes;
+  ROAD_RIGHT_EDGE = PLAYER_LANES * LANE_WIDTH;
+  ROAD_LEFT_EDGE = -ONCOMING_LANES * LANE_WIDTH;
+  ROAD_TOTAL_WIDTH = ROAD_RIGHT_EDGE - ROAD_LEFT_EDGE;
+  return key;
+}
+
+const SHOULDER_WIDTH     = 2.6;
+
+const SEGMENT_LENGTH     = 40;
+const SEGMENT_COUNT      = 14;                                   // recycled road tiles
+const TRACK_LENGTH       = SEGMENT_LENGTH * SEGMENT_COUNT;
+
+const DEFAULT_MAX_SPEED_KMH = 400;
+const SPEED_LIMIT_MIN     = 60;
+const SPEED_LIMIT_MAX     = 1000;   // hard ceiling — pushing far beyond default may destabilize gameplay feel
+let   MAX_SPEED_KMH      = DEFAULT_MAX_SPEED_KMH;   // user-configurable via the start screen; mutable on purpose
+const BASE_ACCEL_KMH_S   = 68;      // tuned against DEFAULT_MAX_SPEED_KMH; scaled at runtime to match custom limits
+const BASE_BRAKE_KMH_S   = 100;
+const BASE_COAST_DECEL_KMH_S = 16;
+let   ACCEL_KMH_S        = BASE_ACCEL_KMH_S;
+let   BRAKE_KMH_S        = BASE_BRAKE_KMH_S;
+let   COAST_DECEL_KMH_S  = BASE_COAST_DECEL_KMH_S;
+const MIN_SPEED_KMH      = 0;
+// Display-only: the HUD speedometer shows actual speed divided by this factor. Physics,
+// scoring, engine audio, FOV, and the speed limit setting all still use real speedKmh —
+// only the number shown on screen is scaled down (e.g. a true 1000 km/h reads as 200).
+const SPEEDOMETER_DISPLAY_FACTOR = 5;
+const WORLD_UNITS_PER_KMH = 0.078;                                // world units / sec per km/h
+
+function applySpeedLimit(limitKmh){
+  const clamped = Math.max(SPEED_LIMIT_MIN, Math.min(SPEED_LIMIT_MAX, Math.round(limitKmh) || DEFAULT_MAX_SPEED_KMH));
+  MAX_SPEED_KMH = clamped;
+  const ratio = MAX_SPEED_KMH / DEFAULT_MAX_SPEED_KMH;
+  ACCEL_KMH_S = BASE_ACCEL_KMH_S * ratio;
+  BRAKE_KMH_S = BASE_BRAKE_KMH_S * ratio;
+  COAST_DECEL_KMH_S = BASE_COAST_DECEL_KMH_S * ratio;
+  return clamped;
+}
+
+const DEFAULT_TRAFFIC_DENSITY = 1.0;
+const TRAFFIC_DENSITY_MIN     = 0.2;
+const TRAFFIC_DENSITY_MAX     = 3.0;
+let   TRAFFIC_DENSITY         = DEFAULT_TRAFFIC_DENSITY;   // user-configurable via the start screen; mutable on purpose
+
+function applyTrafficDensity(densityMultiplier){
+  const n = Number(densityMultiplier);
+  const clamped = Math.max(TRAFFIC_DENSITY_MIN, Math.min(TRAFFIC_DENSITY_MAX, Number.isFinite(n) ? n : DEFAULT_TRAFFIC_DENSITY));
+  TRAFFIC_DENSITY = Math.round(clamped * 10) / 10;
+  return TRAFFIC_DENSITY;
+}
+
+const STEER_MAX_VEL      = 9.2;      // max lateral units/sec
+const STEER_ACCEL        = 24.0;     // lateral accel units/sec^2
+const STEER_RETURN_DAMP  = 7.5;      // how fast steering relaxes with no input
+
+const PLAYER_HALF_WIDTH  = 0.55;
+const COLLISION_Z        = 2.0;      // world -z..+z window around camera considered "at player"
+const NEAR_MISS_GAP      = 1.35;     // lateral gap under this (but above collision) triggers near-miss
+
+/* ----------------------------- GAME STATE ----------------------------- */
+const Game = {
+  state: 'loading',           // loading | start | playing | crashing | paused | gameover
+  score: 0,
+  distanceKm: 0,
+  best: Number(localStorage.getItem('duneRunnerBest') || 0),
+  combo: 0,
+  comboTimer: 0,
+  elapsedDifficulty: 0,
+  speedKmh: 0,
+};
+
+/* ----------------------------- RENDERER / SCENE ----------------------------- */
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const FOG_COLOR = 0xdff0f5;
+scene.fog = new THREE.Fog(FOG_COLOR, 60, 400);
+scene.background = new THREE.Color(0x9fd3ea);
+
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 1000);
+const BASE_FOV = 72;
+const RIDER_EYE_HEIGHT = 1.32;
+camera.position.set(6.3, RIDER_EYE_HEIGHT, 0);
+
+function onResize(){
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+window.addEventListener('resize', onResize);
+
+/* ----------------------------- LIGHTING ----------------------------- */
+const hemi = new THREE.HemisphereLight(0xbfe3ff, 0xc9a06a, 0.75);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2d6, 1.05);
+sun.position.set(-60, 90, -40);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -60; sun.shadow.camera.right = 60;
+sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60;
+sun.shadow.camera.far = 220;
+scene.add(sun);
+scene.add(sun.target);
+const ambient = new THREE.AmbientLight(0xffe9c8, 0.28);
+scene.add(ambient);
+
+/* ===========================================================================
+   DAY / NIGHT CYCLE — flips every 10,000 score, smoothly blended
+   =========================================================================== */
+const DayNight = (function(){
+  const DAY = {
+    sky: new THREE.Color(0x9fd3ea), fog: new THREE.Color(0xdff0f5),
+    fogNear: 60, fogFar: 400,
+    hemiSky: new THREE.Color(0xbfe3ff), hemiGround: new THREE.Color(0xc9a06a), hemiI: 0.75,
+    sunColor: new THREE.Color(0xfff2d6), sunI: 1.05,
+    ambColor: new THREE.Color(0xffe9c8), ambI: 0.28,
+  };
+  const NIGHT = {
+    sky: new THREE.Color(0x060b1c), fog: new THREE.Color(0x0a1230),
+    fogNear: 35, fogFar: 240,
+    hemiSky: new THREE.Color(0x22335c), hemiGround: new THREE.Color(0x120f1c), hemiI: 0.32,
+    sunColor: new THREE.Color(0x92a8ff), sunI: 0.22,
+    ambColor: new THREE.Color(0x3a4a86), ambI: 0.16,
+  };
+  let blend = 0;      // 0 = full day, 1 = full night
+  let targetBlend = 0;
+  const tmpA = new THREE.Color(), tmpB = new THREE.Color(), tmpC = new THREE.Color();
+
+  function update(dt){
+    const nightPhase = Math.floor(Game.score / 10000) % 2; // toggles every 10,000 score
+    targetBlend = nightPhase;
+    blend += (targetBlend - blend) * Math.min(1, dt * 0.12); // ~8-10s smooth transition
+
+    scene.background = tmpA.copy(DAY.sky).lerp(NIGHT.sky, blend);
+    scene.fog.color.copy(tmpB.copy(DAY.fog).lerp(NIGHT.fog, blend));
+    scene.fog.near = THREE.MathUtils.lerp(DAY.fogNear, NIGHT.fogNear, blend);
+    scene.fog.far = THREE.MathUtils.lerp(DAY.fogFar, NIGHT.fogFar, blend);
+
+    hemi.color.copy(tmpC.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, blend));
+    hemi.groundColor.copy(tmpA.copy(DAY.hemiGround).lerp(NIGHT.hemiGround, blend));
+    hemi.intensity = THREE.MathUtils.lerp(DAY.hemiI, NIGHT.hemiI, blend);
+
+    sun.color.copy(tmpB.copy(DAY.sunColor).lerp(NIGHT.sunColor, blend));
+    sun.intensity = THREE.MathUtils.lerp(DAY.sunI, NIGHT.sunI, blend);
+
+    ambient.color.copy(tmpC.copy(DAY.ambColor).lerp(NIGHT.ambColor, blend));
+    ambient.intensity = THREE.MathUtils.lerp(DAY.ambI, NIGHT.ambI, blend);
+
+    return blend;
+  }
+  function reset(){ blend = 0; targetBlend = 0; }
+  function getBlend(){ return blend; }
+  return { update, reset, getBlend };
+})();
+
+/* ----------------------------- SMALL HELPERS ----------------------------- */
+function flatMat(color, opts){
+  return new THREE.MeshStandardMaterial(Object.assign({ color, flatShading:true, roughness:0.92, metalness:0.02 }, opts||{}));
+}
+function makeCanvasTexture(w,h,draw){
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  draw(ctx,w,h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return { canvas:c, ctx, texture:tex };
+}
+function hexagonGeometry(radius, ratio){
+  ratio = ratio || 0.82; // width:height squash for a rounded hex mirror shape
+  const shape = new THREE.Shape();
+  for(let i=0;i<6;i++){
+    const a = Math.PI/6 + i * Math.PI/3;
+    const x = Math.cos(a)*radius, y = Math.sin(a)*radius*ratio;
+    if(i===0) shape.moveTo(x,y); else shape.lineTo(x,y);
+  }
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape, 8);
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const uv = geo.attributes.uv;
+  const pos = geo.attributes.position;
+  for(let i=0;i<uv.count;i++){
+    const x = pos.getX(i), y = pos.getY(i);
+    uv.setXY(i, (x-bb.min.x)/(bb.max.x-bb.min.x), (y-bb.min.y)/(bb.max.y-bb.min.y));
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+/* ===========================================================================
+   ROAD MANAGER
+   =========================================================================== */
+const RoadManager = (function(){
+  const segments = [];
+  const roadTexRes = makeCanvasTexture(256, 1024, (ctx,w,h)=>{
+    ctx.fillStyle = '#3b3b3f'; ctx.fillRect(0,0,w,h);
+    // subtle asphalt noise
+    for(let i=0;i<900;i++){
+      ctx.fillStyle = `rgba(${20+Math.random()*15|0},${20+Math.random()*15|0},${22+Math.random()*15|0},${0.15+Math.random()*0.2})`;
+      ctx.fillRect(Math.random()*w, Math.random()*h, 2+Math.random()*4, 2+Math.random()*8);
+    }
+  });
+  roadTexRes.texture.wrapS = roadTexRes.texture.wrapT = THREE.RepeatWrapping;
+  roadTexRes.texture.repeat.set(3, 12);
+
+  function buildSegmentMesh(){
+    const group = new THREE.Group();
+
+    // asphalt (player lanes + oncoming lane, single continuous slab)
+    const roadGeo = new THREE.PlaneGeometry(ROAD_TOTAL_WIDTH, SEGMENT_LENGTH, 1, 1);
+    const roadMesh = new THREE.Mesh(roadGeo, new THREE.MeshStandardMaterial({ map: roadTexRes.texture, roughness:1, metalness:0, flatShading:true }));
+    roadMesh.rotation.x = -Math.PI/2;
+    roadMesh.position.set((ROAD_LEFT_EDGE+ROAD_RIGHT_EDGE)/2, 0, 0);
+    roadMesh.receiveShadow = true;
+    group.add(roadMesh);
+
+    // double yellow center line — only exists when there's actually oncoming traffic (Two Way).
+    // In One Way mode there's nothing to separate, so x=0 is just the road's left edge.
+    if(ONCOMING_LANES > 0){
+      const yellowMat = flatMat(0xffcc22, { roughness:0.6, emissive:0x332200, emissiveIntensity:0.15 });
+      for(const off of [-0.16, 0.16]){
+        const line = new THREE.Mesh(new THREE.PlaneGeometry(0.14, SEGMENT_LENGTH), yellowMat);
+        line.rotation.x = -Math.PI/2;
+        line.position.set(off, 0.015, 0);
+        group.add(line);
+      }
+    }
+    // white dashed lane markers between player lanes
+    const whiteMat = flatMat(0xf2f2f2, { roughness:0.6 });
+    for(let lane=1; lane<PLAYER_LANES; lane++){
+      const x = lane * LANE_WIDTH;
+      const dashCount = 5;
+      for(let d=0; d<dashCount; d++){
+        const dz = -SEGMENT_LENGTH/2 + (d+0.5) * (SEGMENT_LENGTH/dashCount);
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.12, SEGMENT_LENGTH/dashCount*0.5), whiteMat);
+        dash.rotation.x = -Math.PI/2;
+        dash.position.set(x, 0.012, dz);
+        group.add(dash);
+      }
+    }
+    // white dashed lane markers between oncoming lanes (Two Way with >1 oncoming lane)
+    for(let lane=1; lane<ONCOMING_LANES; lane++){
+      const x = ROAD_LEFT_EDGE + lane * LANE_WIDTH;
+      const dashCount = 5;
+      for(let d=0; d<dashCount; d++){
+        const dz = -SEGMENT_LENGTH/2 + (d+0.5) * (SEGMENT_LENGTH/dashCount);
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.12, SEGMENT_LENGTH/dashCount*0.5), whiteMat);
+        dash.rotation.x = -Math.PI/2;
+        dash.position.set(x, 0.012, dz);
+        group.add(dash);
+      }
+    }
+    // solid white edge lines
+    for(const x of [ROAD_LEFT_EDGE, ROAD_RIGHT_EDGE]){
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.14, SEGMENT_LENGTH), whiteMat);
+      edge.rotation.x = -Math.PI/2;
+      edge.position.set(x, 0.012, 0);
+      group.add(edge);
+    }
+    // shoulders (sandy strip)
+    const shoulderMat = flatMat(0xc9a468);
+    for(const dir of [-1,1]){
+      const x = dir>0 ? ROAD_RIGHT_EDGE + SHOULDER_WIDTH/2 : ROAD_LEFT_EDGE - SHOULDER_WIDTH/2;
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(SHOULDER_WIDTH, SEGMENT_LENGTH), shoulderMat);
+      sh.rotation.x = -Math.PI/2;
+      sh.position.set(x, 0.005, 0);
+      sh.receiveShadow = true;
+      group.add(sh);
+    }
+    // occasional guardrail posts on the right shoulder
+    const postMat = flatMat(0x8a8f94, { metalness:0.3, roughness:0.6 });
+    for(let i=0;i<4;i++){
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.7,0.12), postMat);
+      post.position.set(ROAD_RIGHT_EDGE + SHOULDER_WIDTH - 0.3, 0.35, -SEGMENT_LENGTH/2 + i*(SEGMENT_LENGTH/4));
+      post.castShadow = true;
+      group.add(post);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(SEGMENT_LENGTH/4 + 0.3, 0.08, 0.06), postMat);
+      rail.position.set(ROAD_RIGHT_EDGE + SHOULDER_WIDTH - 0.3, 0.55, -SEGMENT_LENGTH/2 + i*(SEGMENT_LENGTH/4) + SEGMENT_LENGTH/8);
+      group.add(rail);
+    }
+    return group;
+  }
+
+  function build(){
+    for(let i=0;i<SEGMENT_COUNT;i++){
+      const seg = buildSegmentMesh();
+      seg.position.z = -i * SEGMENT_LENGTH;
+      scene.add(seg);
+      segments.push(seg);
+    }
+  }
+
+  function init(){
+    build();
+  }
+
+  // rebuild road geometry from scratch — used when the game mode (lane layout) changes
+  function rebuild(){
+    for(const seg of segments) scene.remove(seg);
+    segments.length = 0;
+    build();
+  }
+
+  function update(dz){
+    for(const seg of segments){
+      seg.position.z += dz;
+      if(seg.position.z > SEGMENT_LENGTH * 1.5){
+        seg.position.z -= SEGMENT_COUNT * SEGMENT_LENGTH;
+      }
+    }
+  }
+
+  function reset(){
+    segments.forEach((seg,i)=>{ seg.position.z = -i * SEGMENT_LENGTH; });
+  }
+
+  return { init, update, reset, rebuild };
+})();
+
+/* ===========================================================================
+   ENVIRONMENT (dunes, mountains, sky props, roadside scenery)
+   =========================================================================== */
+const Environment = (function(){
+  const propPool = [];
+  const groundTiles = [];
+  let mountainGroup;
+  let stars;
+
+  function rockMesh(scale){
+    const geo = new THREE.IcosahedronGeometry(0.5*scale, 0);
+    const mat = flatMat(0xb08a63);
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI);
+    m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+  function cactusMesh(){
+    const g = new THREE.Group();
+    const mat = flatMat(0x4c7a4a);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.18,1.6,6), mat);
+    trunk.position.y = 0.8; trunk.castShadow = true;
+    g.add(trunk);
+    for(let i=0;i<2;i++){
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.11,0.7,6), mat);
+      arm.position.set((i?1:-1)*0.22, 1.0 + i*0.25, 0);
+      arm.rotation.z = (i?-1:1)*0.9;
+      arm.castShadow = true;
+      g.add(arm);
+    }
+    return g;
+  }
+  function shrubMesh(){
+    const mat = flatMat(0x6b6634);
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4,0), mat);
+    m.scale.y = 0.6;
+    m.castShadow = true;
+    return m;
+  }
+  function signMesh(){
+    const g = new THREE.Group();
+    const poleMat = flatMat(0x9a9a9a, {metalness:0.4, roughness:0.5});
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,2.4,6), poleMat);
+    pole.position.y = 1.2;
+    g.add(pole);
+    const boardMat = flatMat(0xe8e2c8);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.1,0.7,0.05), boardMat);
+    board.position.y = 2.15;
+    g.add(board);
+    g.castShadow = true;
+    return g;
+  }
+
+  function spawnProp(z){
+    const side = Math.random()<0.5 ? -1 : 1;
+    const baseX = side>0 ? ROAD_RIGHT_EDGE + SHOULDER_WIDTH : ROAD_LEFT_EDGE - SHOULDER_WIDTH;
+    const x = baseX + side * (Math.random()*14 + 1);
+    const r = Math.random();
+    let mesh;
+    if(r < 0.35) mesh = rockMesh(0.6 + Math.random()*1.4);
+    else if(r < 0.62) mesh = cactusMesh();
+    else if(r < 0.85) mesh = shrubMesh();
+    else mesh = signMesh();
+    mesh.position.set(x, mesh.position.y||0, z);
+    scene.add(mesh);
+    propPool.push({ mesh, x });
+  }
+
+  function buildDuneTile(){
+    const size = 90;
+    const seg = 10;
+    const geo = new THREE.PlaneGeometry(size, SEGMENT_LENGTH, seg, 4);
+    const pos = geo.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const x = pos.getX(i);
+      const duneH = Math.sin(x*0.05 + Math.random()*0.4) * 1.6 + Math.sin(x*0.13)*0.6;
+      pos.setZ(i, duneH + (Math.random()-0.5)*0.25);
+    }
+    geo.computeVertexNormals();
+    const mat = flatMat(0xd9b475, { roughness:1 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI/2;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  function buildRoadside(){
+    // ground dune tiles either side, recycled with road
+    for(let i=0;i<SEGMENT_COUNT;i++){
+      for(const side of [-1,1]){
+        const tile = buildDuneTile();
+        const edge = side>0 ? ROAD_RIGHT_EDGE + SHOULDER_WIDTH : ROAD_LEFT_EDGE - SHOULDER_WIDTH;
+        tile.position.set(edge + side*45, -0.05, -i*SEGMENT_LENGTH);
+        scene.add(tile);
+        groundTiles.push(tile);
+      }
+      // scatter a few props per segment length
+      for(let p=0;p<3;p++){
+        spawnProp(-i*SEGMENT_LENGTH + (Math.random()-0.5)*SEGMENT_LENGTH);
+      }
+    }
+  }
+
+  // rebuild only the lane-dependent roadside scenery (dune tiles + props) — used when
+  // the game mode changes the road width. Mountains/skyline/clouds/stars stay untouched.
+  function rebuildRoadside(){
+    for(const tile of groundTiles) scene.remove(tile);
+    groundTiles.length = 0;
+    for(const p of propPool) scene.remove(p.mesh);
+    propPool.length = 0;
+    buildRoadside();
+  }
+
+  function buildBackground(){
+    // distant mountain ring — follows the camera so it always reads as "far away"
+    mountainGroup = new THREE.Group();
+    scene.add(mountainGroup);
+    const mountMat = flatMat(0xb99a7c, { roughness:1 });
+    const mountMat2 = flatMat(0xceb08d, { roughness:1 });
+    const count = 26;
+    for(let i=0;i<count;i++){
+      const ang = (i/count) * Math.PI*2 + Math.random()*0.1;
+      const dist = 230 + Math.random()*60;
+      const h = 18 + Math.random()*34;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(22+Math.random()*16, h, 5), i%2?mountMat:mountMat2);
+      cone.position.set(Math.cos(ang)*dist, h/2 - 4, Math.sin(ang)*dist);
+      cone.rotation.y = Math.random()*Math.PI;
+      mountainGroup.add(cone);
+    }
+
+    // distant city skyline — tall low-poly buildings on the horizon ahead of the road,
+    // sitting just beyond the mountain ring so atmospheric fog gives it a hazy silhouette
+    const skylineMats = [
+      flatMat(0x8a97a6, { roughness:1, fog:true }),
+      flatMat(0x99a6b3, { roughness:1, fog:true }),
+      flatMat(0x7c8a99, { roughness:1, fog:true }),
+      flatMat(0xa8b3bf, { roughness:1, fog:true }),
+    ];
+    const windowMat = flatMat(0xfff2c4, { roughness:0.4, emissive:0xffdd88, emissiveIntensity:0.35, fog:true });
+    const buildingCount = 46;
+    for(let i=0;i<buildingCount;i++){
+      // bias the spread toward the forward (-z) direction so it reads as a horizon skyline
+      const ang = -Math.PI/2 + (Math.random()-0.5) * Math.PI * 1.05;
+      const dist = 260 + Math.random()*75;
+      const h = 26 + Math.random()*68;
+      const w = 7 + Math.random()*11;
+      const d = 7 + Math.random()*11;
+      const mat = skylineMats[(Math.random()*skylineMats.length)|0];
+      const building = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      building.position.set(Math.cos(ang)*dist, h/2 - 5, Math.sin(ang)*dist);
+      building.rotation.y = Math.random()*Math.PI*0.5;
+      mountainGroup.add(building);
+
+      // sparse lit windows as thin emissive strips for a bit of nighttime-city sparkle
+      if(Math.random() < 0.6){
+        const winStrip = new THREE.Mesh(new THREE.BoxGeometry(w*0.82, h*0.06, d*1.02), windowMat);
+        winStrip.position.set(building.position.x, building.position.y + (Math.random()-0.3)*h*0.35, building.position.z);
+        winStrip.rotation.y = building.rotation.y;
+        mountainGroup.add(winStrip);
+      }
+      // occasional antenna/spire for silhouette variety
+      if(Math.random() < 0.25){
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.25,h*0.22,5), skylineMats[0]);
+        spire.position.set(building.position.x, building.position.y + h/2 + h*0.11, building.position.z);
+        mountainGroup.add(spire);
+      }
+    }
+
+    // soft low-poly clouds, also camera-following layer (parallax-light)
+    const cloudMat = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.85 });
+    for(let i=0;i<14;i++){
+      const cGroup = new THREE.Group();
+      const puffs = 3 + (Math.random()*3|0);
+      for(let p=0;p<puffs;p++){
+        const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(3+Math.random()*3,0), cloudMat);
+        puff.position.set((Math.random()-0.5)*8, (Math.random()-0.5)*1.5, (Math.random()-0.5)*4);
+        puff.scale.y = 0.5;
+        cGroup.add(puff);
+      }
+      const ang = Math.random()*Math.PI*2;
+      const dist = 150 + Math.random()*120;
+      cGroup.position.set(Math.cos(ang)*dist, 45+Math.random()*25, Math.sin(ang)*dist);
+      mountainGroup.add(cGroup);
+    }
+
+    // night sky stars — hidden by day, fade in as the night blend increases
+    const starCount = 340;
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = new Float32Array(starCount*3);
+    for(let i=0;i<starCount;i++){
+      const ang = Math.random()*Math.PI*2;
+      const dist = 200 + Math.random()*150;
+      const h = 45 + Math.random()*150;
+      starPos[i*3] = Math.cos(ang)*dist;
+      starPos[i*3+1] = h;
+      starPos[i*3+2] = Math.sin(ang)*dist;
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color:0xffffff, size:1.6, transparent:true, opacity:0, sizeAttenuation:true }));
+    mountainGroup.add(stars);
+  }
+
+  function init(){
+    buildRoadside();
+    buildBackground();
+  }
+
+  function setNightBlend(blend){
+    if(stars) stars.material.opacity = Math.max(0, blend - 0.15) * 1.1;
+  }
+
+  function update(dz, camX, camZ){
+    for(const tile of groundTiles){
+      tile.position.z += dz;
+      if(tile.position.z > SEGMENT_LENGTH*1.5) tile.position.z -= SEGMENT_COUNT*SEGMENT_LENGTH;
+    }
+    for(const p of propPool){
+      p.mesh.position.z += dz;
+      if(p.mesh.position.z > SEGMENT_LENGTH*1.5){
+        p.mesh.position.z -= SEGMENT_COUNT*SEGMENT_LENGTH;
+      }
+    }
+    if(mountainGroup){
+      mountainGroup.position.x = camX;
+      mountainGroup.position.z = camZ;
+    }
+  }
+
+  function reset(){
+    groundTiles.forEach((tile,i)=>{ tile.position.z = -Math.floor(i/2)*SEGMENT_LENGTH; });
+    propPool.forEach((p,i)=>{ p.mesh.position.z = -(i%SEGMENT_COUNT)*SEGMENT_LENGTH + (Math.random()-0.5)*SEGMENT_LENGTH; });
+  }
+
+  return { init, update, reset, setNightBlend, rebuildRoadside };
+})();
+
+/* ===========================================================================
+   TRAFFIC MANAGER
+   =========================================================================== */
+const TrafficManager = (function(){
+  const active = [];
+  const pool = [];
+  const COLORS = [0xd6483f, 0x3f7fd6, 0xe0c23f, 0x4fae63, 0xe8e8e8, 0x2b2b2b, 0xd67f3f, 0x8a5fd6];
+
+  function pickColor(){ return COLORS[(Math.random()*COLORS.length)|0]; }
+
+  // headlights/taillights: visible as plain-colored housings by day, glow via emissive
+  // intensity only once night blend ramps in — each vehicle gets its own material
+  // instance so intensity can be set independently per vehicle.
+  function makeHeadlightMat(){
+    return flatMat(0xfbeecb, { emissive:0xfff3c9, emissiveIntensity:0, roughness:0.4 });
+  }
+  function makeTaillightMat(){
+    return flatMat(0x8a2a22, { emissive:0xff2200, emissiveIntensity:0, roughness:0.5 });
+  }
+
+  function buildCar(){
+    const g = new THREE.Group();
+    const mat = flatMat(pickColor());
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 3.6), mat);
+    body.position.y = 0.5; body.castShadow = true; g.add(body);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.7), flatMat(0xcfe7ee, {metalness:0.2, roughness:0.3}));
+    cabin.position.set(0, 0.95, -0.2); g.add(cabin);
+    const wheelMat = flatMat(0x1b1b1b);
+    for(const [wx,wz] of [[-0.85,1.2],[0.85,1.2],[-0.85,-1.2],[0.85,-1.2]]){
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.32,0.3,8), wheelMat);
+      wheel.rotation.z = Math.PI/2; wheel.position.set(wx,0.32,wz); g.add(wheel);
+    }
+    const headMat = makeHeadlightMat();
+    const head = new THREE.Mesh(new THREE.BoxGeometry(1.5,0.15,0.06), headMat);
+    head.position.set(0,0.5,-1.82); g.add(head);
+    const tailMat = makeTaillightMat();
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(1.6,0.15,0.08), tailMat);
+    tail.position.set(0,0.55,1.82); g.add(tail);
+    g.userData.dims = { halfW:0.95, len:3.6, height:1.2 };
+    g.userData.headLightMats = [headMat];
+    g.userData.tailLightMats = [tailMat];
+    return g;
+  }
+  function buildPickup(){
+    const g = new THREE.Group();
+    const mat = flatMat(pickColor());
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9,0.6,4.3), mat);
+    body.position.y=0.55; body.castShadow=true; g.add(body);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.7,0.65,1.6), mat);
+    cabin.position.set(0,1.05,-0.9); g.add(cabin);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.7,0.35,2.0), flatMat(0x555555));
+    bed.position.set(0,0.9,1.2); g.add(bed);
+    const wheelMat = flatMat(0x1b1b1b);
+    for(const [wx,wz] of [[-0.95,1.4],[0.95,1.4],[-0.95,-1.4],[0.95,-1.4]]){
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.36,0.32,8), wheelMat);
+      wheel.rotation.z = Math.PI/2; wheel.position.set(wx,0.36,wz); g.add(wheel);
+    }
+    const headMat = makeHeadlightMat();
+    const head = new THREE.Mesh(new THREE.BoxGeometry(1.7,0.16,0.06), headMat);
+    head.position.set(0,0.55,-2.16); g.add(head);
+    const tailMat = makeTaillightMat();
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(1.6,0.16,0.07), tailMat);
+    tail.position.set(0,0.6,2.16); g.add(tail);
+    g.userData.dims = { halfW:1.05, len:4.3, height:1.5 };
+    g.userData.headLightMats = [headMat];
+    g.userData.tailLightMats = [tailMat];
+    return g;
+  }
+  function buildVan(){
+    const g = new THREE.Group();
+    const mat = flatMat(pickColor());
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.0,1.5,4.6), mat);
+    body.position.y = 1.0; body.castShadow = true; g.add(body);
+    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.9,0.5,0.6), flatMat(0x9fd0e0,{metalness:0.2}));
+    wind.position.set(0,1.55,-1.85); g.add(wind);
+    const wheelMat = flatMat(0x1b1b1b);
+    for(const [wx,wz] of [[-1.02,1.55],[1.02,1.55],[-1.02,-1.55],[1.02,-1.55]]){
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.37,0.37,0.32,8), wheelMat);
+      wheel.rotation.z = Math.PI/2; wheel.position.set(wx,0.37,wz); g.add(wheel);
+    }
+    const headMat = makeHeadlightMat();
+    const head = new THREE.Mesh(new THREE.BoxGeometry(1.8,0.18,0.06), headMat);
+    head.position.set(0,0.6,-2.32); g.add(head);
+    const tailMat = makeTaillightMat();
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(1.7,0.18,0.07), tailMat);
+    tail.position.set(0,0.65,2.32); g.add(tail);
+    g.userData.dims = { halfW:1.1, len:4.6, height:2.2 };
+    g.userData.headLightMats = [headMat];
+    g.userData.tailLightMats = [tailMat];
+    return g;
+  }
+  function buildTruck(){
+    const g = new THREE.Group();
+    const cabMat = flatMat(pickColor());
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.1,1.7,2.0), cabMat);
+    cab.position.set(0,1.15,-2.6); cab.castShadow = true; g.add(cab);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.9,0.55,0.1), flatMat(0xbfe3ee));
+    windshield.position.set(0,1.75,-3.55); g.add(windshield);
+    const trailer = new THREE.Mesh(new THREE.BoxGeometry(2.3,2.5,5.6), flatMat(0xdedede));
+    trailer.position.set(0,1.6,0.9); trailer.castShadow = true; g.add(trailer);
+    const wheelMat = flatMat(0x1b1b1b);
+    const wheelZ = [-3.2,-1.9,0.2,1.6,3.0];
+    for(const wz of wheelZ){
+      for(const wx of [-1.15,1.15]){
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.32,8), wheelMat);
+        wheel.rotation.z = Math.PI/2; wheel.position.set(wx,0.4,wz); g.add(wheel);
+      }
+    }
+    const headMat = makeHeadlightMat();
+    const head = new THREE.Mesh(new THREE.BoxGeometry(1.9,0.2,0.06), headMat);
+    head.position.set(0,0.7,-3.62); g.add(head);
+    const tailMat = makeTaillightMat();
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(2.2,0.2,0.07), tailMat);
+    tail.position.set(0,0.75,3.68); g.add(tail);
+    g.userData.dims = { halfW:1.25, len:8.2, height:3.1 };
+    g.userData.headLightMats = [headMat];
+    g.userData.tailLightMats = [tailMat];
+    return g;
+  }
+  function buildBus(){
+    const g = new THREE.Group();
+    const mat = flatMat(pickColor());
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.3,2.3,7.2), mat);
+    body.position.y = 1.3; body.castShadow = true; g.add(body);
+    const stripeMat = flatMat(0xffffff);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.32,0.35,7.2), stripeMat);
+    stripe.position.y = 1.6; g.add(stripe);
+    for(let i=-2;i<=2;i++){
+      const win = new THREE.Mesh(new THREE.BoxGeometry(1.0,0.55,0.05), flatMat(0xa9dbe8));
+      win.position.set(1.16, 1.95, i*1.2); g.add(win);
+      const win2 = win.clone(); win2.position.x = -1.16; g.add(win2);
+    }
+    const wheelMat = flatMat(0x1b1b1b);
+    for(const wz of [-2.6,2.6]){
+      for(const wx of [-1.3,1.3]){
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.34,8), wheelMat);
+        wheel.rotation.z = Math.PI/2; wheel.position.set(wx,0.42,wz); g.add(wheel);
+      }
+    }
+    const headMat = makeHeadlightMat();
+    const head = new THREE.Mesh(new THREE.BoxGeometry(2.1,0.2,0.06), headMat);
+    head.position.set(0,0.7,-3.62); g.add(head);
+    const tailMat = makeTaillightMat();
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(2.1,0.2,0.07), tailMat);
+    tail.position.set(0,0.75,3.62); g.add(tail);
+    g.userData.dims = { halfW:1.3, len:7.2, height:2.6 };
+    g.userData.headLightMats = [headMat];
+    g.userData.tailLightMats = [tailMat];
+    return g;
+  }
+
+  const FACTORIES = [buildCar, buildCar, buildPickup, buildVan, buildTruck, buildBus];
+  const SPEED_RANGE = { car:[95,155], pickup:[88,145], van:[80,130], truck:[60,105], bus:[55,100] };
+
+  function typeSpeed(idx){
+    const key = idx<=1?'car':idx===2?'pickup':idx===3?'van':idx===4?'truck':'bus';
+    const [a,b] = SPEED_RANGE[key];
+    return a + Math.random()*(b-a);
+  }
+
+  function laneX(laneIndex, sameDirection){
+    if(sameDirection){
+      return laneIndex * LANE_WIDTH + LANE_WIDTH/2; // player lanes 0..PLAYER_LANES-1
+    }
+    return ROAD_LEFT_EDGE + laneIndex * LANE_WIDTH + LANE_WIDTH/2; // oncoming lanes 0..ONCOMING_LANES-1
+  }
+
+  // respects the active game mode: One Way (ONCOMING_LANES === 0) never spawns oncoming
+  // traffic. Otherwise split spawns proportionally to each direction's lane count so both
+  // directions get equal density per lane (Two Way is 2+2, so this works out to 50/50).
+  function pickSameDir(){
+    if(ONCOMING_LANES <= 0) return true;
+    const sameDirShare = PLAYER_LANES / (PLAYER_LANES + ONCOMING_LANES);
+    return Math.random() < sameDirShare;
+  }
+  function pickLaneFor(sameDir){
+    return sameDir ? (Math.random()*PLAYER_LANES|0) : (Math.random()*Math.max(1, ONCOMING_LANES)|0);
+  }
+
+  function spawnOne(zAhead, difficulty, sameDir, lane){
+    let obj = pool.pop();
+    const typeIdx = (Math.random()*FACTORIES.length)|0;
+    if(!obj){
+      const mesh = FACTORIES[typeIdx]();
+      scene.add(mesh);
+      obj = { mesh, dims: mesh.userData.dims };
+    }
+    obj.mesh.position.set(laneX(lane, sameDir), 0, zAhead);
+    obj.mesh.rotation.y = sameDir ? 0 : Math.PI;
+    obj.mesh.visible = true;
+    obj.speed = typeSpeed(typeIdx) * (1 + difficulty*0.22);
+    obj.sameDir = sameDir;
+    obj.lane = lane;
+    obj.laneChangeTimer = 3 + Math.random()*5;
+    obj.targetX = obj.mesh.position.x;
+    obj.nearMissAwarded = false;
+    obj.horned = false;
+    active.push(obj);
+    applyVehicleLights(obj, currentNightBlend); // match current lighting immediately, no pop-in
+    return obj;
+  }
+
+  let spawnCooldown = 0;
+  let currentNightBlend = 0;
+
+  // headlights ramp in slightly ahead of taillights so the "lights on" moment reads clearly
+  function applyVehicleLights(obj, blend){
+    const ud = obj.mesh.userData;
+    const headI = Math.max(0, blend - 0.1) * 2.0;
+    const tailI = Math.max(0, blend - 0.15) * 1.6;
+    if(ud.headLightMats) for(const m of ud.headLightMats) m.emissiveIntensity = headI;
+    if(ud.tailLightMats) for(const m of ud.tailLightMats) m.emissiveIntensity = tailI;
+  }
+
+  function setNightBlend(blend){
+    currentNightBlend = blend;
+    for(const v of active) applyVehicleLights(v, blend);
+  }
+
+  function laneOccupiedNear(lane, zAhead, sameDir){
+    const spacing = Math.max(5, 11 / TRAFFIC_DENSITY); // denser settings allow vehicles to pack closer together
+    for(const v of active){
+      if(v.sameDir !== sameDir) continue;
+      if(v.lane !== lane) continue;
+      if(Math.abs(v.mesh.position.z - zAhead) < spacing) return true;
+    }
+    return false;
+  }
+
+  // public helper (used by RoadHazards) — is this lane clear of traffic near zPos?
+  function isLaneClear(lane, zPos, spacing){
+    for(const v of active){
+      if(!v.sameDir || v.lane !== lane) continue;
+      if(Math.abs(v.mesh.position.z - zPos) < spacing) return false;
+    }
+    return true;
+  }
+
+  // don't let a vehicle change into a lane another vehicle already occupies nearby —
+  // this is what used to let cars merge into/through each other
+  function isLaneChangeSafe(mover, newLane){
+    const spacing = Math.max(7, 11 / TRAFFIC_DENSITY);
+    for(const other of active){
+      if(other === mover || !other.sameDir || other.lane !== newLane) continue;
+      if(Math.abs(other.mesh.position.z - mover.mesh.position.z) < spacing) return false;
+    }
+    return true;
+  }
+
+  // after everyone moves, clamp any same-lane pair that ended up closer than a safe
+  // following distance so vehicles physically can never overlap/pass through each other.
+  // Grouped per lane (and per direction) so this also works correctly with multiple
+  // oncoming lanes in Two Way mode, not just a single shared oncoming lane.
+  function resolveLaneOverlaps(dt){
+    const groups = new Map();
+    for(const v of active){
+      const key = (v.sameDir ? 'S' : 'O') + v.lane;
+      if(!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(v);
+    }
+    for(const group of groups.values()){
+      if(group.length < 2) continue;
+      group.sort((a,b)=> a.mesh.position.z - b.mesh.position.z);
+      for(let i=1;i<group.length;i++){
+        const front = group[i-1];
+        const behind = group[i];
+        const minGap = (front.dims.len + behind.dims.len) / 2 + 1.6;
+        const gap = behind.mesh.position.z - front.mesh.position.z;
+        if(gap < minGap){
+          const target = front.mesh.position.z + minGap;
+          behind.mesh.position.z += (target - behind.mesh.position.z) * Math.min(1, dt*10);
+        }
+      }
+    }
+  }
+
+  function update(dt, playerSpeedKmh, playerX, difficulty){
+    spawnCooldown -= dt;
+    const baseInterval = Math.max(0.28, 1.05 - difficulty*0.075);
+    const spawnInterval = Math.max(0.08, baseInterval / TRAFFIC_DENSITY);
+    if(spawnCooldown <= 0){
+      spawnCooldown = spawnInterval + Math.random()*0.22;
+      const sameDir = pickSameDir();
+      const lane = pickLaneFor(sameDir);
+      const zAhead = -(110 + Math.random()*80);
+      if(!laneOccupiedNear(lane, zAhead, sameDir)){
+        spawnOne(zAhead, difficulty, sameDir, lane);
+      }
+      // a second, independent attempt in a different lane for denser traffic — scales with density
+      if(Math.random() < Math.min(0.95, 0.55 * TRAFFIC_DENSITY)){
+        const sameDir2 = pickSameDir();
+        const lane2 = pickLaneFor(sameDir2);
+        const zAhead2 = -(110 + Math.random()*80);
+        if(!laneOccupiedNear(lane2, zAhead2, sameDir2)){
+          spawnOne(zAhead2, difficulty, sameDir2, lane2);
+        }
+      }
+      // a third attempt kicks in at higher density settings for genuinely heavy traffic
+      if(TRAFFIC_DENSITY > 1.6 && Math.random() < (TRAFFIC_DENSITY - 1.6) * 0.6){
+        const sameDir3 = pickSameDir();
+        const lane3 = pickLaneFor(sameDir3);
+        const zAhead3 = -(110 + Math.random()*80);
+        if(!laneOccupiedNear(lane3, zAhead3, sameDir3)){
+          spawnOne(zAhead3, difficulty, sameDir3, lane3);
+        }
+      }
+    }
+
+    let dangerAhead = false;
+
+    for(let i=active.length-1;i>=0;i--){
+      const v = active[i];
+      // Same-direction vehicles close the gap at the relative speed difference.
+      // Oncoming vehicles are travelling toward the player, so the gap closes at their
+      // COMBINED speed and z should increase toward the camera — previously this was
+      // negative, which sent oncoming traffic drifting away into the distance right
+      // after spawning instead of ever actually approaching the player.
+      const dz = v.sameDir ? (playerSpeedKmh - v.speed) : (playerSpeedKmh + v.speed);
+      v.mesh.position.z += dz * WORLD_UNITS_PER_KMH * dt;
+
+      // occasional lane change for same-direction traffic — only if the target lane is actually clear
+      if(v.sameDir){
+        v.laneChangeTimer -= dt;
+        if(v.laneChangeTimer <= 0){
+          v.laneChangeTimer = 4 + Math.random()*6;
+          if(Math.random() < 0.5){
+            const newLane = Math.max(0, Math.min(PLAYER_LANES-1, v.lane + (Math.random()<0.5?-1:1)));
+            if(newLane !== v.lane && isLaneChangeSafe(v, newLane)){
+              v.lane = newLane;
+              v.targetX = laneX(newLane, true);
+            }
+          }
+        }
+        v.mesh.position.x += (v.targetX - v.mesh.position.x) * Math.min(1, dt*1.4);
+      }
+
+      // slight bob for large vehicles' wheels omitted for perf
+
+      // danger ahead flag (something close in player's current lane band within 40 units ahead).
+      // Checks both same-direction traffic and, if the player has crossed the double
+      // yellow into oncoming lanes, oncoming traffic too — those close much faster.
+      const aheadWindow = v.sameDir ? (v.mesh.position.z < -2 && v.mesh.position.z > -40)
+                                     : (v.mesh.position.z < -2 && v.mesh.position.z > -70);
+      if(aheadWindow && Math.abs(v.mesh.position.x - playerX) < 2.6){
+        dangerAhead = true;
+      }
+    }
+
+    // solidify: no two same-lane vehicles may end up closer than a safe following distance
+    resolveLaneOverlaps(dt);
+
+    // recycle (separate pass, after positions are finalized for this frame)
+    for(let i=active.length-1;i>=0;i--){
+      const v = active[i];
+      if(v.mesh.position.z > 20 || v.mesh.position.z < -260){
+        v.mesh.visible = false;
+        active.splice(i,1);
+        pool.push(v);
+      }
+    }
+
+    return { dangerAhead };
+  }
+
+  function checkCollisionsAndNearMisses(playerX){
+    let collided = false;
+    let nearMiss = false;
+    for(const v of active){
+      const z = v.mesh.position.z;
+      if(z > -COLLISION_Z && z < COLLISION_Z){
+        const gap = Math.abs(v.mesh.position.x - playerX) - (v.dims.halfW + PLAYER_HALF_WIDTH);
+        if(gap < 0){
+          collided = true;
+        } else if(gap < NEAR_MISS_GAP && !v.nearMissAwarded){
+          v.nearMissAwarded = true;
+          nearMiss = true;
+        }
+      }
+      if(z > -COLLISION_Z*3 && z < COLLISION_Z*3){
+        v.nearMissAwarded = v.nearMissAwarded; // no-op, keeps flag through window
+      }
+    }
+    return { collided, nearMiss };
+  }
+
+  function reset(){
+    for(const v of active){ v.mesh.visible = false; pool.push(v); }
+    active.length = 0;
+    spawnCooldown = 0.4;
+  }
+
+  return { update, checkCollisionsAndNearMisses, reset, isLaneClear, setNightBlend };
+})();
+
+/* ===========================================================================
+   ROAD HAZARDS — random timed events: a crashed vehicle blocks one lane,
+   forcing the player to move into another lane to avoid it.
+   =========================================================================== */
+const RoadHazards = (function(){
+  let active = null; // { group, lane, halfW, len, t }
+  let cooldown = 16 + Math.random()*14; // first hazard appears roughly 16-30s into a run
+
+  function laneCenterX(lane){ return lane * LANE_WIDTH + LANE_WIDTH/2; }
+
+  function buildWreck(){
+    const group = new THREE.Group();
+
+    const bodyMat = flatMat(0x2b2320, { roughness:1 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 3.8), bodyMat);
+    body.position.y = 0.35;
+    body.rotation.set(0.1, 0.5, 0.24);
+    body.castShadow = true;
+    group.add(body);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.6), flatMat(0x1c1815, { roughness:1 }));
+    cabin.position.set(0.15, 0.72, -0.1);
+    cabin.rotation.set(0.1, 0.5, 0.24);
+    group.add(cabin);
+
+    // scorched glow patch (looks like smoldering engine fire)
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.42, 6, 6), flatMat(0xff5a1f, { emissive:0xff3300, emissiveIntensity:1.4, roughness:1 }));
+    glow.position.set(0.15, 0.55, 0.45);
+    group.add(glow);
+
+    // drifting smoke puffs
+    const smokePuffs = [];
+    for(let i=0;i<4;i++){
+      const puffMat = new THREE.MeshBasicMaterial({ color:0x555555, transparent:true, opacity:0.5 });
+      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32+Math.random()*0.18, 0), puffMat);
+      puff.position.set(0.1+(Math.random()-0.5)*0.4, 1.0+i*0.32, 0.3+(Math.random()-0.5)*0.4);
+      group.add(puff);
+      smokePuffs.push(puff);
+    }
+
+    // warning cones ahead and behind the wreck, within the lane
+    const coneMat = flatMat(0xff7a1f, { roughness:0.8 });
+    const stripeMat = flatMat(0xf2f2f2, { roughness:0.6 });
+    function buildCone(zOff){
+      const cg = new THREE.Group();
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.6, 8), coneMat);
+      cone.position.y = 0.3;
+      cg.add(cone);
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.08, 8), stripeMat);
+      stripe.position.y = 0.38;
+      cg.add(stripe);
+      cg.position.set((Math.random()-0.5)*0.7, 0, zOff);
+      return cg;
+    }
+    group.add(buildCone(-2.7));
+    group.add(buildCone(2.7));
+
+    // flashing amber hazard beacon
+    const beacon = new THREE.PointLight(0xffaa33, 0, 12, 2);
+    beacon.position.set(0, 1.2, 0);
+    group.add(beacon);
+
+    group.userData.smokePuffs = smokePuffs;
+    group.userData.beacon = beacon;
+    return group;
+  }
+
+  function spawnHazard(){
+    const laneOrder = Array.from({length: PLAYER_LANES}, (_, i) => i).sort(()=>Math.random()-0.5);
+    const zSpawn = -(200 + Math.random()*60);
+    let chosenLane = laneOrder[0];
+    for(const lane of laneOrder){
+      if(TrafficManager.isLaneClear(lane, zSpawn, 18)){ chosenLane = lane; break; }
+    }
+
+    const group = buildWreck();
+    group.position.set(laneCenterX(chosenLane), 0, zSpawn);
+    scene.add(group);
+
+    active = {
+      group, lane: chosenLane,
+      halfW: LANE_WIDTH * 0.42,   // blocks most (not quite all) of the lane width
+      len: 4.4,
+      t: 0,
+    };
+  }
+
+  function update(dt, playerSpeedKmh){
+    cooldown -= dt;
+    if(!active && cooldown <= 0){
+      spawnHazard();
+    }
+    if(active){
+      active.t += dt;
+      // a wreck has no speed of its own — it scrolls with the world exactly like the road does
+      const dz = playerSpeedKmh * WORLD_UNITS_PER_KMH * dt;
+      active.group.position.z += dz;
+
+      const beacon = active.group.userData.beacon;
+      beacon.intensity = Math.sin(active.t * 9) > 0 ? 2.4 : 0;
+
+      for(const puff of active.group.userData.smokePuffs){
+        puff.position.y += dt * 0.35;
+        puff.material.opacity = Math.max(0, puff.material.opacity - dt * 0.06);
+        if(puff.material.opacity <= 0.02){
+          puff.position.y -= 1.3;
+          puff.material.opacity = 0.5;
+        }
+      }
+
+      if(active.group.position.z > 20){
+        scene.remove(active.group);
+        active = null;
+        cooldown = 24 + Math.random()*22; // next hazard roughly 24-46s later
+      }
+    }
+  }
+
+  function checkCollision(playerX){
+    if(!active) return false;
+    const z = active.group.position.z;
+    if(z > -COLLISION_Z && z < COLLISION_Z){
+      const gap = Math.abs(active.group.position.x - playerX) - (active.halfW + PLAYER_HALF_WIDTH);
+      if(gap < 0) return true;
+    }
+    return false;
+  }
+
+  function getWarning(){
+    if(!active) return false;
+    const z = active.group.position.z;
+    return z > -150 && z < -2;
+  }
+
+  function reset(){
+    if(active){ scene.remove(active.group); active = null; }
+    cooldown = 18 + Math.random()*16;
+  }
+
+  return { update, checkCollision, getWarning, reset };
+})();
+
+/* ===========================================================================
+   WEATHER SYSTEM — a random timed rain event, eligible once score >= 30,000.
+   Rain lasts 30s; puddles start forming the moment rain starts and last 40s
+   total (so they linger 10s after the rain itself stops). No timer is shown
+   to the player. Driving directly over a puddle locks out steering and
+   braking (hydroplaning) until the bike clears it.
+   =========================================================================== */
+const WeatherSystem = (function(){
+  const SCORE_THRESHOLD   = 30000;
+  const RAIN_DURATION     = 30;   // seconds
+  const PUDDLE_DURATION   = 40;   // seconds — starts counting the same moment rain starts
+  const REPEAT_GAP_MIN    = 45;   // seconds between the end of one event and the next becoming eligible
+  const REPEAT_GAP_MAX    = 100;
+
+  let phase = 'idle';            // 'idle' | 'active'
+  let elapsed = 0;                // seconds since the current event started
+  let cooldownTimer = null;       // seconds until next eligible start; null = not yet eligible
+  let rainActive = false;
+  let rainVisualBlend = 0;        // eased 0..1, drives fog/sky darkening and rain opacity
+
+  const puddles = [];
+  const puddlePool = [];
+  let puddleSpawnCooldown = 0;
+
+  let rainGroup = null;
+  let rainDrops = null;
+  const RAIN_COUNT = 420;
+  const RAIN_SPREAD = 60;
+
+  function buildPuddleMesh(){
+    const geo = new THREE.CircleGeometry(1, 12);
+    const mat = new THREE.MeshStandardMaterial({
+      color:0x1c3348, transparent:true, opacity:0.6,
+      roughness:0.12, metalness:0.55, depthWrite:false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI/2;
+    mesh.position.y = 0.02; // just above lane markings so it doesn't z-fight
+    return mesh;
+  }
+
+  function spawnPuddle(){
+    let p = puddlePool.pop();
+    if(!p){
+      const mesh = buildPuddleMesh();
+      scene.add(mesh);
+      p = { mesh };
+    }
+    const radius = 1.0 + Math.random()*0.9;
+    p.radius = radius;
+    p.mesh.scale.set(radius, radius, 1);
+    const margin = radius + 0.3;
+    const x = ROAD_LEFT_EDGE + margin + Math.random()*Math.max(0.1, (ROAD_RIGHT_EDGE - ROAD_LEFT_EDGE) - margin*2);
+    const z = -(20 + Math.random()*220);
+    p.mesh.position.set(x, 0.02, z);
+    p.mesh.visible = true;
+    puddles.push(p);
+  }
+
+  function clearAllPuddles(){
+    for(const p of puddles){ p.mesh.visible = false; puddlePool.push(p); }
+    puddles.length = 0;
+  }
+
+  function buildRain(){
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(RAIN_COUNT*2*3);
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.LineBasicMaterial({ color:0xcfe0ff, transparent:true, opacity:0.0 });
+    rainGroup = new THREE.LineSegments(geo, mat);
+    rainGroup.frustumCulled = false;
+    rainGroup.visible = false;
+    scene.add(rainGroup);
+
+    rainDrops = [];
+    for(let i=0;i<RAIN_COUNT;i++){
+      rainDrops.push({
+        x:(Math.random()-0.5)*RAIN_SPREAD*2,
+        y:Math.random()*40,
+        z:(Math.random()-0.5)*RAIN_SPREAD*2,
+        speed:16+Math.random()*12,
+        len:0.5+Math.random()*0.5,
+      });
+    }
+  }
+
+  function updateRainParticles(dt, camX, camZ){
+    const posAttr = rainGroup.geometry.attributes.position;
+    const arr = posAttr.array;
+    for(let i=0;i<RAIN_COUNT;i++){
+      const d = rainDrops[i];
+      d.y -= d.speed * dt;
+      if(d.y < 0){
+        d.y = 30 + Math.random()*14;
+        d.x = (Math.random()-0.5)*RAIN_SPREAD*2;
+        d.z = (Math.random()-0.5)*RAIN_SPREAD*2;
+      }
+      const wx = camX + d.x, wz = camZ + d.z;
+      const idx = i*6;
+      arr[idx]=wx;   arr[idx+1]=d.y;        arr[idx+2]=wz;
+      arr[idx+3]=wx; arr[idx+4]=d.y-d.len;  arr[idx+5]=wz;
+    }
+    posAttr.needsUpdate = true;
+  }
+
+  function startEvent(){
+    phase = 'active';
+    elapsed = 0;
+    rainActive = true;
+    if(!rainGroup) buildRain();
+    rainGroup.visible = true;
+    puddleSpawnCooldown = 0;
+  }
+
+  function endEvent(){
+    clearAllPuddles();
+    phase = 'idle';
+    cooldownTimer = REPEAT_GAP_MIN + Math.random()*(REPEAT_GAP_MAX - REPEAT_GAP_MIN);
+  }
+
+  function update(dt, playerSpeedKmh, camX, camZ){
+    if(phase === 'idle'){
+      if(cooldownTimer === null){
+        if(Game.score >= SCORE_THRESHOLD) cooldownTimer = 2 + Math.random()*8;
+      } else {
+        cooldownTimer -= dt;
+        if(cooldownTimer <= 0) startEvent();
+      }
+    } else {
+      elapsed += dt;
+      if(rainActive && elapsed >= RAIN_DURATION){
+        rainActive = false;
+        rainGroup.visible = false;
+      }
+      if(elapsed >= PUDDLE_DURATION){
+        endEvent();
+      } else {
+        puddleSpawnCooldown -= dt;
+        if(puddleSpawnCooldown <= 0){
+          spawnPuddle();
+          puddleSpawnCooldown = 0.3 + Math.random()*0.25;
+        }
+      }
+    }
+
+    // ease the visual/audio rain blend in and out rather than snapping
+    const target = rainActive ? 1 : 0;
+    rainVisualBlend += (target - rainVisualBlend) * Math.min(1, dt * 0.7);
+    if(rainGroup) rainGroup.material.opacity = rainVisualBlend * 0.55;
+    AudioSystem.setRainIntensity(rainVisualBlend);
+
+    // darken/desaturate sky and tighten fog while it's raining — layered on top of
+    // whatever DayNight already set this frame, so it still respects day/night color
+    if(rainVisualBlend > 0.001 && scene.fog){
+      const wet = new THREE.Color(0x5b6874);
+      scene.background.lerp(wet, rainVisualBlend * 0.5);
+      scene.fog.far *= (1 - rainVisualBlend * 0.45);
+      scene.fog.near *= (1 - rainVisualBlend * 0.3);
+    }
+
+    // move puddles with world scroll (they have no speed of their own) and recycle
+    const dz = playerSpeedKmh * WORLD_UNITS_PER_KMH * dt;
+    for(let i=puddles.length-1;i>=0;i--){
+      const p = puddles[i];
+      p.mesh.position.z += dz;
+      if(p.mesh.position.z > 20 || p.mesh.position.z < -260){
+        p.mesh.visible = false;
+        puddlePool.push(p);
+        puddles.splice(i,1);
+      }
+    }
+
+    if(rainActive) updateRainParticles(dt, camX, camZ);
+  }
+
+  // is the player currently sitting on top of a puddle? (proper circular check —
+  // player's world position is always x=playerX, z=0, since the camera is fixed at z=0)
+  function checkPuddle(playerX){
+    for(const p of puddles){
+      const dx = p.mesh.position.x - playerX;
+      const dz = p.mesh.position.z; // - 0
+      const dist = Math.sqrt(dx*dx + dz*dz);
+      if(dist < p.radius + PLAYER_HALF_WIDTH*0.5) return true;
+    }
+    return false;
+  }
+
+  function reset(){
+    clearAllPuddles();
+    phase = 'idle';
+    elapsed = 0;
+    cooldownTimer = null; // re-evaluated once score crosses the threshold again on this run
+    rainActive = false;
+    rainVisualBlend = 0;
+    if(rainGroup) rainGroup.visible = false;
+    AudioSystem.setRainIntensity(0);
+  }
+
+  return { update, checkPuddle, reset };
+})();
+
+/* ===========================================================================
+   AUDIO SYSTEM (fully procedural, no external assets)
+   =========================================================================== */
+const AudioSystem = (function(){
+  let ctx = null;
+  let engineOsc, engineOsc2, engineGain, engineFilter;
+  let noiseSource, noiseGain, noiseFilter;
+  let windGain, windFilter;
+  let rainGain, rainFilter;
+  let masterGain;
+  let started = false;
+  const MASTER_VOLUME = 0.55;
+  let mutedPref = false; // remembered even before the AudioContext exists (pre-first-Play)
+
+  function makeNoiseBuffer(){
+    const bufferSize = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for(let i=0;i<bufferSize;i++) data[i] = Math.random()*2-1;
+    return buffer;
+  }
+
+  function init(){
+    if(started) return;
+    started = true;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = ctx.createGain();
+    masterGain.gain.value = mutedPref ? 0 : MASTER_VOLUME;
+    masterGain.connect(ctx.destination);
+
+    // engine: two detuned oscillators through a lowpass
+    engineOsc = ctx.createOscillator(); engineOsc.type = 'sawtooth';
+    engineOsc2 = ctx.createOscillator(); engineOsc2.type = 'square';
+    engineFilter = ctx.createBiquadFilter(); engineFilter.type='lowpass'; engineFilter.frequency.value = 700;
+    engineGain = ctx.createGain(); engineGain.gain.value = 0.0;
+    engineOsc.connect(engineFilter); engineOsc2.connect(engineFilter);
+    engineFilter.connect(engineGain); engineGain.connect(masterGain);
+    engineOsc.frequency.value = 60; engineOsc2.frequency.value = 90;
+    engineOsc.start(); engineOsc2.start();
+
+    // tire / road noise
+    noiseSource = ctx.createBufferSource();
+    noiseSource.buffer = makeNoiseBuffer();
+    noiseSource.loop = true;
+    noiseFilter = ctx.createBiquadFilter(); noiseFilter.type='bandpass'; noiseFilter.frequency.value = 900; noiseFilter.Q.value=0.6;
+    noiseGain = ctx.createGain(); noiseGain.gain.value = 0.0;
+    noiseSource.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(masterGain);
+    noiseSource.start();
+
+    // wind noise
+    const windSource = ctx.createBufferSource();
+    windSource.buffer = makeNoiseBuffer();
+    windSource.loop = true;
+    windFilter = ctx.createBiquadFilter(); windFilter.type='highpass'; windFilter.frequency.value = 1800;
+    windGain = ctx.createGain(); windGain.gain.value = 0.0;
+    windSource.connect(windFilter); windFilter.connect(windGain); windGain.connect(masterGain);
+    windSource.start();
+
+    // rain (steady filtered noise, gain controlled by WeatherSystem)
+    const rainSource = ctx.createBufferSource();
+    rainSource.buffer = makeNoiseBuffer();
+    rainSource.loop = true;
+    rainFilter = ctx.createBiquadFilter(); rainFilter.type='bandpass'; rainFilter.frequency.value = 3200; rainFilter.Q.value = 0.4;
+    rainGain = ctx.createGain(); rainGain.gain.value = 0.0;
+    rainSource.connect(rainFilter); rainFilter.connect(rainGain); rainGain.connect(masterGain);
+    rainSource.start();
+  }
+
+  function update(speedKmh){
+    if(!ctx) return;
+    const t = Math.min(1, speedKmh / MAX_SPEED_KMH);
+    engineOsc.frequency.setTargetAtTime(55 + t*260, ctx.currentTime, 0.05);
+    engineOsc2.frequency.setTargetAtTime(80 + t*300, ctx.currentTime, 0.05);
+    engineFilter.frequency.setTargetAtTime(500 + t*2200, ctx.currentTime, 0.08);
+    engineGain.gain.setTargetAtTime(0.05 + t*0.16, ctx.currentTime, 0.1);
+    noiseGain.gain.setTargetAtTime(0.015 + t*0.05, ctx.currentTime, 0.1);
+    windGain.gain.setTargetAtTime(Math.max(0,(t-0.15))*0.09, ctx.currentTime, 0.15);
+  }
+
+  function horn(){
+    if(!ctx) return;
+    const o = ctx.createOscillator(); o.type='square'; o.frequency.value = 320;
+    const o2 = ctx.createOscillator(); o2.type='square'; o2.frequency.value = 400;
+    const g = ctx.createGain(); g.gain.value = 0.0001;
+    o.connect(g); o2.connect(g); g.connect(masterGain);
+    o.start(); o2.start();
+    const now = ctx.currentTime;
+    g.gain.exponentialRampToValueAtTime(0.12, now+0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, now+0.35);
+    o.stop(now+0.36); o2.stop(now+0.36);
+  }
+
+  function collisionSound(){
+    if(!ctx) return;
+    const src = ctx.createBufferSource();
+    src.buffer = makeNoiseBuffer();
+    const filter = ctx.createBiquadFilter(); filter.type='lowpass'; filter.frequency.value = 900;
+    const g = ctx.createGain(); g.gain.value = 0.5;
+    src.connect(filter); filter.connect(g); g.connect(masterGain);
+    const now = ctx.currentTime;
+    g.gain.setValueAtTime(0.5, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now+0.7);
+    src.start(); src.stop(now+0.7);
+  }
+
+  function suspend(){ if(ctx && ctx.state==='running') ctx.suspend(); }
+  function resume(){ if(ctx && ctx.state==='suspended') ctx.resume(); }
+
+  function setRainIntensity(t){
+    if(!ctx || !rainGain) return;
+    rainGain.gain.setTargetAtTime(Math.max(0, Math.min(1, t)) * 0.16, ctx.currentTime, 0.3);
+  }
+
+  function setMuted(muted){
+    mutedPref = !!muted;
+    if(ctx && masterGain){
+      masterGain.gain.setTargetAtTime(mutedPref ? 0 : MASTER_VOLUME, ctx.currentTime, 0.05);
+    }
+  }
+  function isMuted(){ return mutedPref; }
+
+  return { init, update, horn, collisionSound, suspend, resume, setRainIntensity, setMuted, isMuted };
+})();
+
+/* ===========================================================================
+   PLAYER / MOTORCYCLE (first-person cockpit rig)
+   =========================================================================== */
+const Player = (function(){
+  // random starting spot within the drivable lanes (never dead-center every run —
+  // a fixed start let players learn one safe "straight line" through predictable traffic)
+  function randomStartX(){
+    const margin = PLAYER_HALF_WIDTH + 0.15;
+    return margin + Math.random() * (ROAD_RIGHT_EDGE - margin*2);
+  }
+  let x = randomStartX();      // lateral position
+  let steerVel = 0;
+  let leanAngle = 0;
+  let speedKmh = 0;
+  let bobPhase = 0;
+  // constant lateral drift so the bike can never be held on a perfectly straight line —
+  // biased toward whichever direction (A/D) was pressed last, and slowly wanders on its
+  // own even with zero input, so a player can't just find one steady counter-hold either
+  let driftDir = Math.random() < 0.5 ? -1 : 1;
+  let driftFlipTimer = 3 + Math.random()*3;
+  const DRIFT_TARGET_VEL = 0.5; // lateral units/sec the bike settles toward with no steering input
+  let isOnPuddle = false;
+
+  const cockpit = new THREE.Group();
+  camera.add(cockpit);
+  scene.add(camera);
+
+  // ---- dashboard canvas gauges ----
+  const dashRes = makeCanvasTexture(512,256, ()=>{});
+  function drawGauge(ctx, cx, cy, r, value01, label, accent){
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2);
+    ctx.fillStyle = 'rgba(10,10,12,0.92)'; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle='#3a3a3a'; ctx.stroke();
+    // ticks
+    for(let i=0;i<=10;i++){
+      const a = Math.PI*0.75 + (i/10)*Math.PI*1.5;
+      const inner = r*0.78, outer = r*0.92;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*inner, Math.sin(a)*inner);
+      ctx.lineTo(Math.cos(a)*outer, Math.sin(a)*outer);
+      ctx.strokeStyle = i>=8 ? '#ff5b3d' : '#e8d9a8';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    // needle
+    const na = Math.PI*0.75 + Math.min(1,Math.max(0,value01))*Math.PI*1.5;
+    ctx.rotate(na);
+    ctx.beginPath();
+    ctx.moveTo(-r*0.08,0); ctx.lineTo(0,-2); ctx.lineTo(r*0.72,0); ctx.lineTo(0,2);
+    ctx.closePath();
+    ctx.fillStyle = accent;
+    ctx.fill();
+    ctx.rotate(-na);
+    ctx.beginPath(); ctx.arc(0,0,r*0.1,0,Math.PI*2); ctx.fillStyle='#222'; ctx.fill();
+    ctx.fillStyle = '#cfcfcf'; ctx.font = '600 11px Arial'; ctx.textAlign='center';
+    ctx.fillText(label, 0, r*0.55);
+    ctx.restore();
+  }
+  function redrawDash(){
+    const ctx = dashRes.ctx, w=512, h=256;
+    ctx.clearRect(0,0,w,h);
+    const rpmT = Math.min(1, (speedKmh/MAX_SPEED_KMH)*0.9 + Math.sin(performance.now()*0.01)*0.02);
+    drawGauge(ctx, 150, 140, 108, rpmT, 'RPM x1000', '#ff8a3d');
+    drawGauge(ctx, 362, 140, 108, speedKmh/MAX_SPEED_KMH, 'KM/H', '#ffd23f');
+    // center indicator light
+    ctx.beginPath(); ctx.arc(256, 60, 12, 0, Math.PI*2);
+    ctx.fillStyle = speedKmh > MAX_SPEED_KMH*0.92 ? '#ff3b3b' : '#2f7d3f';
+    ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 14;
+    ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#0d0d0d'; ctx.font='900 20px Arial'; ctx.textAlign='center';
+    ctx.fillText('T', 256, 150);
+    dashRes.texture.needsUpdate = true;
+  }
+
+  // dashboard plane
+  const dashMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.62, 0.31),
+    new THREE.MeshBasicMaterial({ map: dashRes.texture, transparent:true })
+  );
+  dashMesh.position.set(0, -0.365, -0.66);
+  dashMesh.rotation.x = -0.35;
+  cockpit.add(dashMesh);
+  const dashHousing = new THREE.Mesh(new THREE.BoxGeometry(0.72,0.16,0.05), flatMat(0x14100c, {roughness:0.7}));
+  dashHousing.position.set(0,-0.46,-0.7);
+  dashHousing.rotation.x = -0.35;
+  cockpit.add(dashHousing);
+
+  // handlebars + grips + hands
+  const barMat = flatMat(0xcfcfd2, { metalness:0.6, roughness:0.35 });
+  const bikeMat = flatMat(0xe6e2d8, { roughness:0.5 });
+  const handlebarGroup = new THREE.Group();
+  handlebarGroup.position.set(0, -0.52, -0.62);
+  cockpit.add(handlebarGroup);
+
+  const centerStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.04,0.14,8), flatMat(0x2b2b2b, {metalness:0.5}));
+  centerStem.position.set(0,0.05,0.02);
+  handlebarGroup.add(centerStem);
+
+  function buildBarSide(dir){
+    const g = new THREE.Group();
+    const bend = new THREE.Mesh(new THREE.TorusGeometry(0.13,0.022,6,10,Math.PI*0.55), barMat);
+    bend.rotation.set(Math.PI/2, 0, dir>0? Math.PI*0.15 : Math.PI - Math.PI*0.15);
+    bend.position.set(dir*0.08, 0, 0);
+    g.add(bend);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.028,0.028,0.24,10), flatMat(0x111111));
+    grip.rotation.z = Math.PI/2;
+    grip.position.set(dir*0.34, 0.02, 0);
+    g.add(grip);
+    // lever
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.16,0.018,0.02), flatMat(0x555555,{metalness:0.6}));
+    lever.position.set(dir*0.22, -0.02, -0.06);
+    lever.rotation.y = dir*0.3;
+    g.add(lever);
+    // mirror stalk + mirror housing (mesh placeholder; textured mirror added below)
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.28,6), flatMat(0x2a2a2a,{metalness:0.6}));
+    stalk.position.set(dir*0.38, 0.16, -0.02);
+    stalk.rotation.z = dir*0.5;
+    g.add(stalk);
+    return g;
+  }
+  const barLeft = buildBarSide(-1); handlebarGroup.add(barLeft);
+  const barRight = buildBarSide(1); handlebarGroup.add(barRight);
+
+  // gloved hands (simple low-poly)
+  function buildHand(dir){
+    const g = new THREE.Group();
+    const gloveMat = flatMat(0x1c1c1c, { roughness:0.85 });
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.11,0.09,0.2), gloveMat);
+    palm.position.set(dir*0.34, -0.01, 0.02);
+    g.add(palm);
+    for(let i=0;i<4;i++){
+      const finger = new THREE.Mesh(new THREE.BoxGeometry(0.022,0.022,0.11), gloveMat);
+      finger.position.set(dir*0.34 + (i-1.5)*0.024, 0.02, -0.11);
+      g.add(finger);
+    }
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.09,8), flatMat(0x3a3a3a));
+    cuff.rotation.z = Math.PI/2;
+    cuff.position.set(dir*0.42, -0.01, 0.09);
+    g.add(cuff);
+    return g;
+  }
+  const handLeft = buildHand(-1); handlebarGroup.add(handLeft);
+  const handRight = buildHand(1); handlebarGroup.add(handRight);
+
+  // front fender / headlight hint below dash (adds depth to cockpit)
+  const fender = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.12,0.3), bikeMat);
+  fender.position.set(0,-0.78,-0.95);
+  cockpit.add(fender);
+
+  // headlight — off by day, brightens at night as DayNight blend increases
+  const headlight = new THREE.SpotLight(0xfff3c9, 0, 55, Math.PI/6.5, 0.45, 1.2);
+  headlight.position.set(0, -0.6, -1.0);
+  camera.add(headlight);
+  const headlightTarget = new THREE.Object3D();
+  headlightTarget.position.set(0, -1.2, -30);
+  camera.add(headlightTarget);
+  headlight.target = headlightTarget;
+  function setNightBlend(blend){
+    headlight.intensity = Math.max(0, blend - 0.1) * 2.6;
+  }
+
+  /* ---------------- MIRRORS (render-to-texture) ---------------- */
+  const MIRROR_RES_W = 256, MIRROR_RES_H = 200;
+  const mirrorRTLeft = new THREE.WebGLRenderTarget(MIRROR_RES_W, MIRROR_RES_H);
+  const mirrorRTRight = new THREE.WebGLRenderTarget(MIRROR_RES_W, MIRROR_RES_H);
+  const mirrorCamLeft = new THREE.PerspectiveCamera(45, MIRROR_RES_W/MIRROR_RES_H, 0.1, 260);
+  const mirrorCamRight = new THREE.PerspectiveCamera(45, MIRROR_RES_W/MIRROR_RES_H, 0.1, 260);
+
+  function buildMirror(dir){
+    const g = new THREE.Group();
+    const rt = dir<0 ? mirrorRTLeft : mirrorRTRight;
+    const glassGeo = hexagonGeometry(0.135);
+    const glassMat = new THREE.MeshBasicMaterial({ map: rt.texture });
+    const glass = new THREE.Mesh(glassGeo, glassMat);
+    g.add(glass);
+    const frameGeo = hexagonGeometry(0.16);
+    const frameMat = flatMat(0x1c1c1c, { roughness:0.6 });
+    const frame = new THREE.Mesh(frameGeo, frameMat);
+    frame.position.z = -0.004;
+    g.add(frame);
+    g.position.set(dir*0.42, 0.2, -0.02);
+    g.rotation.set(-0.05, dir*0.55, 0);
+    return g;
+  }
+  const mirrorLeft = buildMirror(-1); handlebarGroup.add(mirrorLeft);
+  const mirrorRight = buildMirror(1); handlebarGroup.add(mirrorRight);
+
+  function renderMirrors(){
+    cockpit.visible = false;
+    const prevTarget = renderer.getRenderTarget();
+
+    mirrorCamLeft.position.copy(camera.position);
+    mirrorCamLeft.quaternion.copy(camera.quaternion);
+    mirrorCamLeft.rotateY(Math.PI - 0.12);
+    renderer.setRenderTarget(mirrorRTLeft);
+    renderer.render(scene, mirrorCamLeft);
+
+    mirrorCamRight.position.copy(camera.position);
+    mirrorCamRight.quaternion.copy(camera.quaternion);
+    mirrorCamRight.rotateY(Math.PI + 0.12);
+    renderer.setRenderTarget(mirrorRTRight);
+    renderer.render(scene, mirrorCamRight);
+
+    renderer.setRenderTarget(prevTarget);
+    cockpit.visible = true;
+  }
+
+  /* ---------------- physics update ---------------- */
+  function update(dt, input){
+    // hydroplaning: while directly on a puddle, braking has no effect and steering input
+    // is ignored entirely — the bike keeps whatever lateral velocity it already had,
+    // continuing straight or drifting through the turn it was already in.
+    const onPuddle = WeatherSystem.checkPuddle(x);
+    isOnPuddle = onPuddle;
+
+    // acceleration / braking (W/S or Up/Down ONLY)
+    if(input.forward && !input.back){
+      speedKmh += ACCEL_KMH_S * dt;
+    } else if(input.back && !input.forward && !onPuddle){
+      speedKmh -= BRAKE_KMH_S * dt;
+    } else {
+      speedKmh -= COAST_DECEL_KMH_S * dt;
+    }
+    speedKmh = Math.max(MIN_SPEED_KMH, Math.min(MAX_SPEED_KMH, speedKmh));
+
+    // steering (A/D or Left/Right ONLY) with inertia; less sensitive at higher speed
+    const speedFactor = 1 - 0.45 * (speedKmh/MAX_SPEED_KMH);
+    let steerInput = 0;
+    if(!onPuddle){
+      if(input.left && !input.right) steerInput = -1;
+      else if(input.right && !input.left) steerInput = 1;
+    }
+
+    if(onPuddle){
+      // no steering response and no drift correction while hydroplaning — steerVel is
+      // frozen exactly as it was on entry, so the bike just carries its existing line
+    } else if(steerInput !== 0){
+      steerVel += steerInput * STEER_ACCEL * speedFactor * dt;
+      steerVel = Math.max(-STEER_MAX_VEL, Math.min(STEER_MAX_VEL, steerVel));
+      driftDir = steerInput;              // remember this as the "last steered" direction
+      driftFlipTimer = 3 + Math.random()*3; // being actively steered resets the wander clock
+    } else {
+      // no input held: relax toward a small persistent drift instead of dead-zero,
+      // and occasionally wander to the opposite side so the drift can't just be
+      // permanently counter-balanced by holding one key
+      driftFlipTimer -= dt;
+      if(driftFlipTimer <= 0){
+        driftDir = -driftDir;
+        driftFlipTimer = 3 + Math.random()*3;
+      }
+      // no drift while stopped/near-stopped — a bike sitting still doesn't wander sideways;
+      // drift ramps in smoothly as speed builds up
+      const driftSpeedFactor = Math.min(1, speedKmh / 15);
+      const driftTarget = driftDir * DRIFT_TARGET_VEL * driftSpeedFactor;
+      steerVel += (driftTarget - steerVel) * Math.min(1, STEER_RETURN_DAMP*dt);
+    }
+
+    x += steerVel * dt;
+    const margin = PLAYER_HALF_WIDTH + 0.15;
+    // Clamp to the full paved road width, not just the same-direction lanes. In Two Way
+    // mode this means the player CAN cross the double yellow and drive into oncoming
+    // lanes (against traffic) if they choose to — it's risky, but it's a real road and
+    // a real (if reckless) thing a rider could do. NPC traffic is unaffected: it still
+    // stays lane-disciplined and only ever uses its own correct side of the road.
+    // In One Way mode ROAD_LEFT_EDGE is 0, so this collapses back to "same-direction
+    // lanes only" automatically, with no special-casing needed.
+    const minX = ROAD_LEFT_EDGE + margin;
+    const maxX = ROAD_RIGHT_EDGE - margin;
+    if(x < minX){ x = minX; steerVel = Math.max(0, steerVel*0.2); }
+    if(x > maxX){ x = maxX; steerVel = Math.min(0, steerVel*0.2); }
+
+    // lean visual
+    const targetLean = THREE.MathUtils.clamp(-steerVel / STEER_MAX_VEL * 0.34, -0.34, 0.34);
+    leanAngle += (targetLean - leanAngle) * Math.min(1, dt*6);
+
+    // camera placement
+    camera.position.x = x;
+    camera.position.z = 0;
+    bobPhase += dt * (2.4 + speedKmh*0.055);
+    const bob = Math.sin(bobPhase) * (0.007 + speedKmh*0.0001);
+    const shake = (speedKmh/MAX_SPEED_KMH) * (Math.random()-0.5) * 0.011;
+    camera.position.y = RIDER_EYE_HEIGHT + bob + shake;
+    camera.rotation.z = leanAngle;
+    camera.rotation.x = -0.015 + Math.sin(bobPhase*0.5)*0.004;
+    camera.rotation.y = leanAngle * 0.25 + shake*0.6;
+
+    // FOV widens with speed for a much stronger sense of pace
+    const targetFov = BASE_FOV + (speedKmh/MAX_SPEED_KMH) * 24;
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt*3);
+    camera.updateProjectionMatrix();
+
+    // handlebar counter-lean for feel
+    handlebarGroup.rotation.z = -leanAngle*0.5 + steerVel*0.02;
+    handlebarGroup.rotation.y = steerVel * 0.02;
+
+    redrawDash();
+  }
+
+  function reset(){
+    x = randomStartX();
+    steerVel = 0; leanAngle = 0; speedKmh = 0; bobPhase = 0;
+    driftDir = Math.random() < 0.5 ? -1 : 1;
+    driftFlipTimer = 3 + Math.random()*3;
+    isOnPuddle = false;
+    camera.fov = BASE_FOV; camera.updateProjectionMatrix();
+    camera.rotation.set(0,0,0);
+  }
+
+  return {
+    update, renderMirrors, reset, setNightBlend,
+    get x(){ return x; },
+    get speedKmh(){ return speedKmh; },
+    get isOnPuddle(){ return isOnPuddle; },
+  };
+})();
+
+/* ===========================================================================
+   COLLISION / SCORING GLUE
+   =========================================================================== */
+function resetRun(){
+  Game.score = 0;
+  Game.distanceKm = 0;
+  Game.combo = 0;
+  Game.comboTimer = 0;
+  Game.elapsedDifficulty = 0;
+  Player.reset();
+  RoadManager.reset();
+  Environment.reset();
+  TrafficManager.reset();
+  RoadHazards.reset();
+  WeatherSystem.reset();
+  DayNight.reset();
+}
+
+/* ===========================================================================
+   INPUT — keyboard ONLY (W/A/S/D + Arrow keys). No mouse or touch driving input.
+   The only recognized driving inputs are:
+     W / ArrowUp    -> accelerate
+     S / ArrowDown  -> brake
+     A / ArrowLeft  -> steer left
+     D / ArrowRight -> steer right
+   No mouse, touch, swipe, or clickable driving controls are attached anywhere.
+   ========================================================================================= */
+const Input = { forward:false, back:false, left:false, right:false };
+const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
+
+function setDriveKeyState(code, isDown){
+  switch(code){
+    case 'KeyW': case 'ArrowUp':    Input.forward = isDown; break;
+    case 'KeyS': case 'ArrowDown':  Input.back    = isDown; break;
+    case 'KeyA': case 'ArrowLeft':  Input.left    = isDown; break;
+    case 'KeyD': case 'ArrowRight': Input.right   = isDown; break;
+  }
+}
+
+window.addEventListener('keydown', (e)=>{
+  // Prevent the browser's default scrolling behavior for arrow keys / space.
+  if(DRIVE_KEYS.has(e.code) || e.code === 'Space') e.preventDefault();
+
+  if(DRIVE_KEYS.has(e.code)){
+    setDriveKeyState(e.code, true); // key-state tracking supports simultaneous inputs (e.g. W+A)
+  }
+
+  if(e.code === 'Escape'){
+    if(Game.state==='playing') pauseGame();
+    else if(Game.state==='paused') resumeGame();
+  }
+}, { passive:false });
+
+window.addEventListener('keyup', (e)=>{
+  if(DRIVE_KEYS.has(e.code) || e.code === 'Space') e.preventDefault();
+  if(DRIVE_KEYS.has(e.code)){
+    setDriveKeyState(e.code, false);
+  }
+}, { passive:false });
+
+// Safety net: if the window/tab loses focus while a key is held, the browser
+// will never fire the matching keyup — clear all drive inputs so the bike
+// doesn't keep "holding" a stale input.
+window.addEventListener('blur', ()=>{
+  Input.forward = false;
+  Input.back = false;
+  Input.left = false;
+  Input.right = false;
+});
+
+/* ===========================================================================
+   HUD / UI
+   =========================================================================== */
+const el = (id)=>document.getElementById(id);
+const hudEl = el('hud');
+const scoreVal = el('score-val');
+const distVal = el('dist-val');
+const speedVal = el('speed-val');
+const comboIndicator = el('combo-indicator');
+const speedWarning = el('speed-warning');
+const hazardWarning = el('hazard-warning');
+const puddleWarning = el('puddle-warning');
+
+function updateHUD(){
+  scoreVal.textContent = Math.floor(Game.score).toLocaleString();
+  distVal.textContent = Game.distanceKm.toFixed(2) + 'km';
+  speedVal.textContent = Math.round(Player.speedKmh / SPEEDOMETER_DISPLAY_FACTOR) + 'km/h';
+}
+
+function flashCombo(){
+  if(Game.combo > 1){
+    comboIndicator.textContent = `Near Miss Combo x${Game.combo}`;
+    comboIndicator.style.opacity = '1';
+  } else {
+    comboIndicator.style.opacity = '0';
+  }
+}
+
+/* ===========================================================================
+   CRASH ANIMATION — plays after a collision, before the Game Over screen
+   =========================================================================== */
+const crashFlash = el('crash-flash');
+const crashVignette = el('crash-vignette');
+const crashBlackout = el('crash-blackout');
+const crashLabel = el('crash-label');
+
+const Crash = { active:false, t:0, duration:1.7, rollDir:1, startCamX:0 };
+
+function resetCrashOverlays(){
+  crashFlash.style.opacity = '0';
+  crashVignette.style.opacity = '0';
+  crashBlackout.style.opacity = '0';
+  crashLabel.style.opacity = '0';
+}
+
+function startCrash(){
+  Game.state = 'crashing';
+  Crash.active = true;
+  Crash.t = 0;
+  Crash.rollDir = Math.random() < 0.5 ? -1 : 1;
+  Crash.startCamX = camera.position.x;
+  speedWarning.style.opacity = '0';
+  hazardWarning.style.opacity = '0';
+  puddleWarning.style.opacity = '0';
+  hudEl.style.display = 'none';
+  crashFlash.style.opacity = '1';
+  AudioSystem.collisionSound();
+}
+
+function updateCrashAnimation(dt){
+  Crash.t += dt;
+  const p = Math.min(1, Crash.t / Crash.duration);
+  const ease = p*p*(3 - 2*p); // smoothstep
+
+  // bike goes down and rolls hard to one side, nose dips, camera shudders
+  camera.rotation.z = Crash.rollDir * ease * 1.35;
+  camera.rotation.x = -0.02 - ease * 0.6;
+  camera.rotation.y = Crash.rollDir * ease * 0.25;
+  camera.position.y = RIDER_EYE_HEIGHT - ease * 0.95;
+  const shakeAmount = (1 - p) * 0.05 + Math.sin(p * 55) * 0.02 * (1 - p);
+  camera.position.x = Crash.startCamX + Crash.rollDir * ease * 0.6 + (Math.random() - 0.5) * shakeAmount;
+  const targetFov = BASE_FOV + ease * 16;
+  camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+  camera.updateProjectionMatrix();
+
+  // impact flash fades fast, vignette + label ramp in, blackout closes near the end
+  crashFlash.style.opacity = String(Math.max(0, 1 - p * 7));
+  crashVignette.style.opacity = String(Math.min(1, p * 1.8));
+  crashLabel.style.opacity = p > 0.18 ? String(Math.min(1, (p - 0.18) * 3)) : '0';
+  crashBlackout.style.opacity = String(Math.max(0, (p - 0.6) / 0.4));
+
+  if(p >= 1 && Crash.active){
+    Crash.active = false;
+    endGame();
+  }
+}
+
+/* ===========================================================================
+   SCREEN / STATE MANAGEMENT
+   =========================================================================== */
+const loadingScreen = el('loading-screen');
+const startScreen = el('start-screen');
+const pauseScreen = el('pause-screen');
+const gameoverScreen = el('gameover-screen');
+
+function showOnly(screenToShow){
+  [startScreen, pauseScreen, gameoverScreen].forEach(s=>{
+    if(s === screenToShow) s.classList.remove('hidden');
+    else s.classList.add('hidden');
+  });
+}
+
+function goToMenu(){
+  Game.state = 'start';
+  hudEl.style.display = 'none';
+  resetCrashOverlays();
+  showOnly(startScreen);
+  el('start-best').textContent = Game.best.toLocaleString();
+  AudioSystem.suspend();
+}
+
+/* ---- custom speed limit (start screen input) ---- */
+const speedLimitInput = el('speed-limit-input');
+const speedLimitError = el('speed-limit-error');
+
+// the input shows numbers at speedometer scale (real km/h ÷ SPEEDOMETER_DISPLAY_FACTOR) so
+// what the player types/sees matches what the HUD speedometer shows during gameplay
+const DISPLAY_SPEED_LIMIT_MIN = SPEED_LIMIT_MIN / SPEEDOMETER_DISPLAY_FACTOR;
+const DISPLAY_SPEED_LIMIT_MAX = SPEED_LIMIT_MAX / SPEEDOMETER_DISPLAY_FACTOR;
+const DISPLAY_DEFAULT_MAX_SPEED_KMH = DEFAULT_MAX_SPEED_KMH / SPEEDOMETER_DISPLAY_FACTOR;
+
+// prefill from a previously saved choice, if any (stored value is real km/h; display it scaled)
+(function initSpeedLimitInput(){
+  const saved = Number(localStorage.getItem('duneRunnerSpeedLimit'));
+  if(speedLimitInput && saved && saved >= SPEED_LIMIT_MIN && saved <= SPEED_LIMIT_MAX){
+    speedLimitInput.value = Math.round(saved / SPEEDOMETER_DISPLAY_FACTOR);
+  }
+})();
+
+function readAndApplySpeedLimit(){
+  if(!speedLimitInput){ applySpeedLimit(DEFAULT_MAX_SPEED_KMH); return; }
+  const raw = speedLimitInput.value.trim();
+  const parsedDisplay = Number(raw); // whatever the player typed, in display-scale units
+  speedLimitError.textContent = '';
+
+  if(raw === '' || Number.isNaN(parsedDisplay)){
+    speedLimitError.textContent = `Enter a number — using default ${DISPLAY_DEFAULT_MAX_SPEED_KMH} km/h.`;
+    applySpeedLimit(DEFAULT_MAX_SPEED_KMH);
+    speedLimitInput.value = DISPLAY_DEFAULT_MAX_SPEED_KMH;
+  } else if(parsedDisplay < DISPLAY_SPEED_LIMIT_MIN || parsedDisplay > DISPLAY_SPEED_LIMIT_MAX){
+    const clampedReal = applySpeedLimit(parsedDisplay * SPEEDOMETER_DISPLAY_FACTOR);
+    speedLimitError.textContent = `Clamped to allowed range (${DISPLAY_SPEED_LIMIT_MIN}–${DISPLAY_SPEED_LIMIT_MAX} km/h).`;
+    speedLimitInput.value = Math.round(clampedReal / SPEEDOMETER_DISPLAY_FACTOR);
+  } else {
+    applySpeedLimit(parsedDisplay * SPEEDOMETER_DISPLAY_FACTOR);
+  }
+
+  localStorage.setItem('duneRunnerSpeedLimit', String(MAX_SPEED_KMH));
+}
+
+/* ---- custom traffic density (start screen slider) ---- */
+const densityInput = el('density-input');
+const densityValueLabel = el('density-value');
+
+function densityLabelText(v){
+  if(v <= 0.5) return `${v.toFixed(1)}x · Sparse`;
+  if(v < 0.95) return `${v.toFixed(1)}x · Light`;
+  if(v <= 1.05) return `${v.toFixed(1)}x · Normal`;
+  if(v <= 2.0) return `${v.toFixed(1)}x · Heavy`;
+  return `${v.toFixed(1)}x · Extreme`;
+}
+
+// prefill from a previously saved choice, if any
+(function initDensityInput(){
+  const saved = Number(localStorage.getItem('duneRunnerTrafficDensity'));
+  const initial = (densityInput && saved && saved >= TRAFFIC_DENSITY_MIN && saved <= TRAFFIC_DENSITY_MAX)
+    ? saved
+    : (densityInput ? Number(densityInput.value) : DEFAULT_TRAFFIC_DENSITY);
+  if(densityInput) densityInput.value = initial;
+  if(densityValueLabel) densityValueLabel.textContent = densityLabelText(initial);
+})();
+
+if(densityInput){
+  densityInput.addEventListener('input', ()=>{
+    if(densityValueLabel) densityValueLabel.textContent = densityLabelText(Number(densityInput.value));
+  });
+}
+
+function readAndApplyTrafficDensity(){
+  const raw = densityInput ? Number(densityInput.value) : DEFAULT_TRAFFIC_DENSITY;
+  const clamped = applyTrafficDensity(raw);
+  if(densityInput) densityInput.value = clamped;
+  if(densityValueLabel) densityValueLabel.textContent = densityLabelText(clamped);
+  localStorage.setItem('duneRunnerTrafficDensity', String(TRAFFIC_DENSITY));
+}
+
+/* ---- game mode (start screen toggle) ---- */
+const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
+let selectedGameMode = currentGameMode;
+
+function setModeUI(mode){
+  selectedGameMode = GAME_MODES[mode] ? mode : 'twoway';
+  modeButtons.forEach(b => b.classList.toggle('active', b.dataset.mode === selectedGameMode));
+}
+
+modeButtons.forEach(b => {
+  b.addEventListener('click', ()=> setModeUI(b.dataset.mode));
+});
+
+// prefill from a previously saved choice, if any
+(function initModeUI(){
+  const saved = localStorage.getItem('duneRunnerGameMode');
+  setModeUI(GAME_MODES[saved] ? saved : currentGameMode);
+})();
+
+function readAndApplyGameMode(){
+  const previousMode = currentGameMode;
+  applyGameMode(selectedGameMode);
+  localStorage.setItem('duneRunnerGameMode', currentGameMode);
+  // only rebuild the road/roadside geometry when the lane layout actually changed —
+  // avoids pointless work on every restart when the mode was left as-is
+  if(currentGameMode !== previousMode){
+    RoadManager.rebuild();
+    Environment.rebuildRoadside();
+  }
+}
+
+function startGame(){
+  readAndApplyGameMode();
+  readAndApplySpeedLimit();
+  readAndApplyTrafficDensity();
+  AudioSystem.init();
+  AudioSystem.resume();
+  resetRun();
+  resetCrashOverlays();
+  Game.state = 'playing';
+  hudEl.style.display = 'block';
+  showOnly(null);
+  updateHUD();
+}
+
+function pauseGame(){
+  if(Game.state !== 'playing') return;
+  Game.state = 'paused';
+  showOnly(pauseScreen);
+  AudioSystem.suspend();
+}
+function resumeGame(){
+  if(Game.state !== 'paused') return;
+  Game.state = 'playing';
+  showOnly(null);
+  AudioSystem.resume();
+}
+function restartGame(){
+  startGame();
+}
+function endGame(){
+  Game.state = 'gameover';
+  AudioSystem.suspend();
+  const isNew = Game.score > Game.best;
+  if(isNew){
+    Game.best = Math.floor(Game.score);
+    localStorage.setItem('duneRunnerBest', String(Game.best));
+  }
+  el('final-score').textContent = Math.floor(Game.score).toLocaleString();
+  el('final-distance').textContent = Game.distanceKm.toFixed(2) + 'km';
+  el('final-best').textContent = Game.best.toLocaleString();
+  el('newbest-tag').style.display = isNew ? 'block' : 'none';
+  showOnly(gameoverScreen);
+}
+
+el('play-btn').addEventListener('click', startGame);
+el('resume-btn').addEventListener('click', resumeGame);
+el('restart-from-pause-btn').addEventListener('click', restartGame);
+el('menu-from-pause-btn').addEventListener('click', goToMenu);
+el('restart-btn').addEventListener('click', restartGame);
+el('menu-btn').addEventListener('click', goToMenu);
+el('pause-btn').addEventListener('click', ()=>{
+  if(Game.state==='playing') pauseGame();
+  else if(Game.state==='paused') resumeGame();
+});
+
+/* ---- mute button (persistent, works from any screen) ---- */
+const muteBtn = el('mute-btn');
+function updateMuteIcon(){
+  const muted = AudioSystem.isMuted();
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+  muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+}
+(function initMutePref(){
+  const saved = localStorage.getItem('duneRunnerMuted');
+  AudioSystem.setMuted(saved === 'true');
+  updateMuteIcon();
+})();
+muteBtn.addEventListener('click', ()=>{
+  const nowMuted = !AudioSystem.isMuted();
+  AudioSystem.setMuted(nowMuted);
+  localStorage.setItem('duneRunnerMuted', String(nowMuted));
+  updateMuteIcon();
+});
+
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden && Game.state==='playing') pauseGame();
+});
+
+/* ===========================================================================
+   MAIN LOOP
+   =========================================================================== */
+RoadManager.init();
+Environment.init();
+
+let hornCooldown = 0;
+
+function frame(){
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, clock.getDelta());
+
+  if(Game.state === 'playing'){
+    Game.elapsedDifficulty += dt;
+    const difficulty = Math.min(10, Game.elapsedDifficulty / 18); // ramps over ~3 min
+
+    Player.update(dt, Input);
+    const dz = Player.speedKmh * WORLD_UNITS_PER_KMH * dt;
+    RoadManager.update(dz);
+    Environment.update(dz, camera.position.x, camera.position.z);
+
+    const nightBlend = DayNight.update(dt);
+    Environment.setNightBlend(nightBlend);
+    Player.setNightBlend(nightBlend);
+    TrafficManager.setNightBlend(nightBlend);
+
+    const { dangerAhead } = TrafficManager.update(dt, Player.speedKmh, Player.x, difficulty);
+    const { collided, nearMiss } = TrafficManager.checkCollisionsAndNearMisses(Player.x);
+
+    RoadHazards.update(dt, Player.speedKmh);
+    const hazardCollided = RoadHazards.checkCollision(Player.x);
+
+    WeatherSystem.update(dt, Player.speedKmh, camera.position.x, camera.position.z);
+
+    speedWarning.style.opacity = (dangerAhead && Player.speedKmh > 90) ? '1' : '0';
+    hazardWarning.style.opacity = RoadHazards.getWarning() ? '1' : '0';
+    puddleWarning.style.opacity = Player.isOnPuddle ? '1' : '0';
+
+    if(nearMiss){
+      Game.comboTimer = 2.2;
+      Game.combo += 1;
+      Game.score += 40 * Game.combo;
+      flashCombo();
+      hornCooldown -= dt;
+      if(hornCooldown <= 0){ AudioSystem.horn(); hornCooldown = 0.6; }
+    }
+    if(Game.comboTimer > 0){
+      Game.comboTimer -= dt;
+      if(Game.comboTimer <= 0){ Game.combo = 0; flashCombo(); }
+    }
+
+    // distance & score accumulation
+    const distDeltaKm = (Player.speedKmh * dt) / 3600;
+    Game.distanceKm += distDeltaKm;
+    Game.score += distDeltaKm * 1200; // base distance score
+    Game.score += (Player.speedKmh / MAX_SPEED_KMH) * dt * 12; // speed bonus
+
+    AudioSystem.update(Player.speedKmh);
+    updateHUD();
+
+    if(collided || hazardCollided){
+      startCrash();
+    } else {
+      Player.renderMirrors();
+    }
+  } else if(Game.state === 'crashing'){
+    updateCrashAnimation(dt);
+  }
+
+  renderer.render(scene, camera);
+}
+
+const clock = new THREE.Clock();
+onResize();
+
+// boot
+window.addEventListener('load', ()=>{
+  setTimeout(()=>{
+    loadingScreen.style.display = 'none';
+    goToMenu();
+    requestAnimationFrame(frame);
+  }, 250);
+});
+// fallback in case 'load' already fired
+if(document.readyState === 'complete'){
+  loadingScreen.style.display = 'none';
+  goToMenu();
+  requestAnimationFrame(frame);
+}
+
+})(); // end bootGame
+</script>
+</body>
+</html>
