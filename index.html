@@ -63,6 +63,35 @@
   }
   #mute-btn:active{ background:rgba(20,16,10,0.7); }
 
+  #touch-controls{
+    position:fixed; inset:0; z-index:8; pointer-events:none; display:none;
+  }
+  .touch-side{
+    position:absolute; bottom:28px; display:flex; gap:16px; pointer-events:none;
+  }
+  .touch-left{ left:22px; }
+  .touch-right{ right:22px; flex-direction:column; }
+  .touch-btn{
+    width:70px; height:70px; border-radius:20px;
+    background:rgba(20,16,10,0.5); border:2px solid rgba(255,255,255,0.35);
+    color:#fff; font-size:28px; line-height:1; font-weight:900;
+    display:flex; align-items:center; justify-content:center;
+    pointer-events:auto; touch-action:none; cursor:pointer;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
+    backdrop-filter: blur(2px);
+    transition: background 0.08s ease, border-color 0.08s ease, transform 0.08s ease;
+  }
+  .touch-btn.pressed{
+    background:rgba(255,210,63,0.4); border-color:rgba(255,210,63,0.85);
+    transform:scale(0.94);
+  }
+  @media (max-width:520px){
+    .touch-btn{ width:60px; height:60px; font-size:24px; border-radius:16px; }
+    .touch-side{ bottom:20px; gap:12px; }
+    .touch-left{ left:14px; }
+    .touch-right{ right:14px; }
+  }
+
   #speed-warning{
     position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
     color:#ff4d4d; font-size:16px; font-weight:900; opacity:0; text-transform:uppercase;
@@ -307,6 +336,18 @@
 
 <button id="mute-btn" aria-label="Mute">🔊</button>
 
+<!-- Touch controls (shown only on detected touch devices, during gameplay) -->
+<div id="touch-controls">
+  <div class="touch-side touch-left">
+    <button type="button" class="touch-btn" id="btn-left" aria-label="Steer Left">◀</button>
+    <button type="button" class="touch-btn" id="btn-right" aria-label="Steer Right">▶</button>
+  </div>
+  <div class="touch-side touch-right">
+    <button type="button" class="touch-btn" id="btn-forward" aria-label="Accelerate">▲</button>
+    <button type="button" class="touch-btn" id="btn-back" aria-label="Brake">▼</button>
+  </div>
+</div>
+
 <!-- Crash animation layers -->
 <div id="crash-vignette"></div>
 <div id="crash-flash"></div>
@@ -324,7 +365,7 @@
         <div class="best-row">Best Score<b id="start-best">0</b></div>
       </div>
       <div class="start-col">
-        <div class="controls-box">
+        <div class="controls-box" id="controls-box">
           <h4>Controls</h4>
           <div class="key-row"><span class="key">W</span><span class="key">↑</span> Accelerate</div>
           <div class="key-row"><span class="key">S</span><span class="key">↓</span> Brake</div>
@@ -2212,13 +2253,11 @@ function resetRun(){
 }
 
 /* ===========================================================================
-   INPUT — keyboard ONLY (W/A/S/D + Arrow keys). No mouse or touch driving input.
-   The only recognized driving inputs are:
-     W / ArrowUp    -> accelerate
-     S / ArrowDown  -> brake
-     A / ArrowLeft  -> steer left
-     D / ArrowRight -> steer right
-   No mouse, touch, swipe, or clickable driving controls are attached anywhere.
+   INPUT — keyboard (W/A/S/D + Arrow keys) on desktop, on-screen touch arrows on
+   touch devices. Device type is auto-detected; only the appropriate control
+   scheme is shown/active — there is no swipe/drag steering, only the four
+   dedicated on-screen buttons on touch devices, mirroring the keyboard's
+   forward/back/left/right exactly.
    ========================================================================================= */
 const Input = { forward:false, back:false, left:false, right:false };
 const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
@@ -2262,6 +2301,59 @@ window.addEventListener('blur', ()=>{
   Input.left = false;
   Input.right = false;
 });
+
+/* ---- device detection: touch vs keyboard ---- */
+function detectTouchDevice(){
+  const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const hasTouchEvents = 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+  return !!(coarsePointer || hasTouchEvents);
+}
+const IS_TOUCH_DEVICE = detectTouchDevice();
+
+/* ---- on-screen touch controls (only wired/shown on detected touch devices) ---- */
+const touchControlsEl = document.getElementById('touch-controls');
+
+function bindTouchButton(elem, setActive){
+  if(!elem) return;
+  const press = (e)=>{
+    e.preventDefault();
+    setActive(true);
+    elem.classList.add('pressed');
+  };
+  const release = (e)=>{
+    if(e) e.preventDefault();
+    setActive(false);
+    elem.classList.remove('pressed');
+  };
+  elem.addEventListener('pointerdown', press, { passive:false });
+  elem.addEventListener('pointerup', release, { passive:false });
+  elem.addEventListener('pointercancel', release, { passive:false });
+  elem.addEventListener('pointerleave', release, { passive:false });
+}
+
+bindTouchButton(document.getElementById('btn-left'),     (down)=>{ Input.left = down; });
+bindTouchButton(document.getElementById('btn-right'),    (down)=>{ Input.right = down; });
+bindTouchButton(document.getElementById('btn-forward'),  (down)=>{ Input.forward = down; });
+bindTouchButton(document.getElementById('btn-back'),     (down)=>{ Input.back = down; });
+
+// show the correct on-screen control scheme, and reflect it in the start screen's
+// controls reference box, based purely on the auto-detected device type
+function setTouchControlsVisible(show){
+  if(touchControlsEl) touchControlsEl.style.display = (show && IS_TOUCH_DEVICE) ? 'flex' : 'none';
+}
+(function applyControlsBoxForDevice(){
+  if(!IS_TOUCH_DEVICE) return;
+  const box = document.getElementById('controls-box');
+  if(!box) return;
+  box.innerHTML = `
+    <h4>Controls</h4>
+    <div class="key-row"><span class="key">▲</span> Accelerate</div>
+    <div class="key-row"><span class="key">▼</span> Brake</div>
+    <div class="key-row"><span class="key">◀</span> Steer Left</div>
+    <div class="key-row"><span class="key">▶</span> Steer Right</div>
+    <div class="key-row" style="opacity:0.8; font-size:11px; margin-top:6px;">Left/right arrows sit on the left of the screen, forward/back on the right.</div>
+  `;
+})();
 
 /* ===========================================================================
    HUD / UI
@@ -2318,6 +2410,7 @@ function startCrash(){
   hazardWarning.style.opacity = '0';
   puddleWarning.style.opacity = '0';
   hudEl.style.display = 'none';
+  setTouchControlsVisible(false);
   crashFlash.style.opacity = '1';
   AudioSystem.collisionSound();
 }
@@ -2368,6 +2461,7 @@ function showOnly(screenToShow){
 function goToMenu(){
   Game.state = 'start';
   hudEl.style.display = 'none';
+  setTouchControlsVisible(false);
   resetCrashOverlays();
   showOnly(startScreen);
   el('start-best').textContent = Game.best.toLocaleString();
@@ -2490,6 +2584,7 @@ function startGame(){
   resetCrashOverlays();
   Game.state = 'playing';
   hudEl.style.display = 'block';
+  setTouchControlsVisible(true);
   showOnly(null);
   updateHUD();
 }
@@ -2498,12 +2593,16 @@ function pauseGame(){
   if(Game.state !== 'playing') return;
   Game.state = 'paused';
   showOnly(pauseScreen);
+  setTouchControlsVisible(false);
+  // clear any input that was mid-press when pause was triggered, so nothing sticks on resume
+  Input.forward = false; Input.back = false; Input.left = false; Input.right = false;
   AudioSystem.suspend();
 }
 function resumeGame(){
   if(Game.state !== 'paused') return;
   Game.state = 'playing';
   showOnly(null);
+  setTouchControlsVisible(true);
   AudioSystem.resume();
 }
 function restartGame(){
